@@ -1,0 +1,431 @@
+/* ============================================================================
+   CSS VARIABLES & THEME
+   ============================================================================ */
+:root {
+    --bg-color: #0e0e14;
+    --card-bg: #181a20;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --accent-pv: #f59e0b;
+    --accent-bat: #10b981;
+    --accent-load: #c94545;
+    --accent-grid: #aa00ff;
+}
+
+
+/* ============================================================================
+   BASE ELEMENTS
+   ============================================================================ */
+body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-main);
+    margin: 0;
+    padding: 5px 10px 10px;
+}
+
+h3 {
+    margin-top: 0;
+    margin-bottom: 5px;
+    font-size: 1.5rem;
+    color: #e2e8f0;
+}
+
+
+/* ============================================================================
+   TABS & NAVIGATION
+   ============================================================================ */
+.tabs {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    border-bottom: 2px solid #334155;
+    margin-bottom: 20px;
+}
+
+.tab-btn {
+    padding: 8px 12px;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1rem;
+    cursor: pointer;
+    font-weight: bold;
+    border-bottom: 3px solid transparent;
+    transition: all 0.2s;
+}
+
+.tab-btn:hover {
+    color: var(--text-main);
+}
+
+.tab-btn.active {
+    color: var(--accent-load);
+    border-bottom-color: var(--accent-load);
+}
+
+.tab-content {
+    display: none;
+    width: 100%;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+
+/* ============================================================================
+   STATUS BADGES
+   ============================================================================ */
+.status-badge {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: bold;
+    margin-left: auto;
+}
+
+.status-online {
+    background-color: #065f46;
+    color: #34d399;
+}
+
+.status-offline {
+    background-color: #7f1d1d;
+    color: #fca5a5;
+}
+
+
+/* ============================================================================
+   LAYOUT: LIVE MONITORING GRID
+   ============================================================================ */
+#tab-live {
+    display: none;
+    grid-template-columns: repeat(10, 1fr);
+    grid-template-rows: repeat(10, 1fr);
+    gap: 12px;
+    height: 90vh;
+}
+
+#tab-live.active {
+    display: grid;
+}
+
+#left {
+    grid-column: span 2 / span 2;
+    grid-row: span 7 / span 7;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+#center {
+    grid-column: span 6 / span 6;
+    grid-row: span 7 / span 7;
+    grid-column-start: 3;
+    position: relative;
+}
+
+#right {
+    grid-column: span 2 / span 2;
+    grid-row: span 7 / span 7;
+    grid-column-start: 9;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+#realtime-chart {
+    grid-column: span 10 / span 10;
+    grid-row: span 3 / span 3;
+    height: 110%;
+    padding-bottom: 0;
+}
+#plotly-live-line {
+    margin-top: -3rem;
+}
+
+
+/* ============================================================================
+   INFO CARD GRID (center panel)
+   ============================================================================ */
+.info-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    height: 100%;
+    align-content: start;
+}
+
+.info-card {
+    background-color: var(--card-bg);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+    border-left: 4px solid transparent;
+    transition: border-color 0.2s;
+}
+
+.info-card-icon {
+    font-size: 1.6rem;
+    margin-bottom: 4px;
+}
+
+.info-card-label {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.info-card-value {
+    font-size: 1.8rem;
+    font-weight: bold;
+    margin: 4px 0;
+}
+
+.info-card-sub {
+    font-size: 0.75rem;
+    color: #64748b;
+}
+
+.info-card.accent-green  { border-left-color: #10b981; }
+.info-card.accent-green .info-card-value  { color: #10b981; }
+
+.info-card.accent-yellow { border-left-color: #f59e0b; }
+.info-card.accent-yellow .info-card-value { color: #f59e0b; }
+
+.info-card.accent-pv-card { border-left-color: #ffd100; }
+.info-card.accent-pv-card .info-card-value { color: #ffd100; }
+
+.info-card.accent-red { border-left-color: #c94545; }
+.info-card.accent-red .info-card-value { color: #c94545; }
+
+.info-card.accent-purple { border-left-color: #aa00ff; }
+.info-card.accent-purple .info-card-value { color: #aa00ff; }
+
+.info-card.accent-purple-light { border-left-color: #d084ff; }
+.info-card.accent-purple-light .info-card-value { color: #d084ff; }
+
+.info-card.accent-dim { border-left-color: #334155; }
+.info-card.accent-dim .info-card-value { color: #475569; }
+
+.placeholder-card {
+    opacity: 0.5;
+}
+
+
+/* ============================================================================
+   CONTAINERS
+   ============================================================================ */
+.chart-container {
+    min-width: 200px;
+    min-height: 200px;
+    height: 100%;
+    width: 100%;
+}
+
+
+/* ============================================================================
+   CARDS & COMPONENTS
+   ============================================================================ */
+.kpi-card { /* UNUSED */
+    background-color: var(--card-bg);
+    border-radius: 12px;
+    padding: 15px 20px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+}
+
+.chart-card {
+    background-color: var(--card-bg);
+    border-radius: 12px;
+    padding: 15px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+    height: 45%;
+}
+
+
+/* ============================================================================
+   KPI ELEMENTS
+   ============================================================================ */
+.kpi-title {
+    font-size: 1.2rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+#metrics-card {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.kpi-value {
+    font-size: 1.7rem;
+    font-weight: bold;
+    margin-top: 5px;
+}
+
+#val-pv {
+    color: var(--accent-pv);
+}
+
+#val-load {
+    color: var(--accent-load);
+}
+
+#val-meter {
+    color: var(--accent-grid);
+}
+
+#val-bat-pwr {
+    text-align: center;
+    margin-top: 0;
+}
+
+.chart-card #plotly-soc {
+    height: auto;
+    margin-top: -2rem;
+}
+
+#sankey-card {
+    height: 100%;
+}
+
+#plotly-sankey {
+    margin-top: 0;
+    height: calc(100% - 30px);
+}
+
+#earnings {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 16px;
+}
+#earnings > div {
+    width: 50%;
+}
+
+
+/* ============================================================================
+   UTILITIES
+   ============================================================================ */
+.full-width {
+    grid-column: 1 / -1;
+}
+
+.plotly-box {
+    width: 100%;
+    height: 94vh;
+}
+
+
+
+/* ============================================================================
+   MOBILE RESPONSIVE LAYOUT
+   ============================================================================ */
+@media (max-width: 768px) {
+    body {
+        padding: 5px;
+    }
+
+    /* Stack tabs vertically on very small screens */
+    .tabs {
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+
+    /* Hide non-Live tabs (keep logic intact for future use) */
+    /*.tab-btn:nth-child(2),
+    .tab-btn:nth-child(3) {
+        display: none;
+    }*/
+
+    .tab-btn {
+        font-size: 0.9rem;
+        padding: 6px 10px;
+    }
+
+    /* Convert grid layout to column layout */
+    #tab-live {
+        flex-direction: column;
+        gap: 12px;
+        height: auto;
+        min-height: auto;
+    }
+
+    #tab-live.active {
+        display: flex !important;
+    }
+
+    /* Remove grid positioning and make sections stack */
+    #left,
+    #right {
+        grid-column: unset;
+        grid-row: unset;
+        grid-column-start: unset;
+        width: 100%;
+    }
+
+    /* Show info cards on mobile */
+    #center {
+        grid-column: unset;
+        grid-row: unset;
+        grid-column-start: unset;
+        width: 100%;
+    }
+
+    .info-card-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+    }
+
+    .info-card-value {
+        font-size: 1.3rem;
+    }
+
+    #right .chart-container {
+        min-height: 350px;
+    }
+
+    #realtime-chart .chart-container {
+        min-height: 100%;
+    }
+
+    /* Adjust realtime chart */
+    #realtime-chart {
+        grid-column: unset;
+        grid-row: unset;
+        height: auto;
+        min-height: 300px;
+    }
+
+    /* Adjust earnings card for mobile */
+    #earnings {
+        height: fit-content;
+    }
+
+    #earnings > div {
+        width: 100%;
+    }
+
+    /* Adjust font sizes for mobile */
+    h3 {
+        font-size: 1.2rem;
+    }
+
+    .kpi-title {
+        font-size: 1rem;
+    }
+
+    .kpi-value {
+        font-size: 1.5rem;
+    }
+}

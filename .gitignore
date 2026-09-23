@@ -1,0 +1,21 @@
+#ide data
+.codex
+.idea
+
+#python
+__pycache__/
+~
+
+#compilation data
+package-lock.json
+
+#execution data
+pv.db
+pv_hourly.db
+pv_monitor.log*
+
+#private assets (personal hardware photos)
+static/images/
+
+#environment config
+.env

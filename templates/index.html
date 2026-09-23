@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FoxESS PV Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/plotly.js@2.27.0/dist/plotly.min.js"></script>
+    <link rel="stylesheet" href="static/style.css">
+    <script src="{{ url_for('static', filename='modules/tabNavigation.js') }}"></script>
+    <!-- powerFlowCanvas.js removed: canvas replaced by info cards -->
+    <script src="{{ url_for('static', filename='modules/dashboard.js') }}"></script>
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab(event, 'tab-live')">Monitoring</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab-verlauf')">Historie</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab-hourly')">Durchschnittswerte</button>
+        <span id="status" class="status-badge status-offline">VERBINDUNG...</span>
+    </div>
+
+    <div id="tab-live" class="tab-content active">
+        <div id="left">
+            <div class="chart-card" id="metrics-card">
+                <div>
+                    <div class="kpi-title">PV</div>
+                    <div class="kpi-value" id="val-pv">-- W</div>
+                </div>
+                <div>
+                    <div class="kpi-title">Verbrauch</div>
+                    <div class="kpi-value" id="val-load">-- W</div>
+                </div>
+                <div>
+                    <div class="kpi-title">Netz</div>
+                    <div class="kpi-value" id="val-meter">-- W</div>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <h3>Akku</h3>
+                <div id="plotly-soc" class="chart-container"></div>
+                <div class="kpi-value" id="val-bat-pwr">-- W</div>
+            </div>
+
+            <div id="earnings" class="chart-card">
+                <div>
+                    <div class="kpi-title">Einnahmen</div>
+                    <div class="kpi-value" id="val-grid-out" style="font-size: 18px; color: #c8ccdc">-- kWh</div>
+                    <div class="kpi-value" id="val-earnings" style="color: #10b981;">-- €</div>
+                </div>
+                <div>
+                    <div class="kpi-title">Ausgaben</div>
+                    <div class="kpi-value" id="val-grid-in" style="font-size: 18px; color: #c8ccdc">-- kWh</div>
+                    <div class="kpi-value" id="val-expenses" style="color: #ef4444;">-- €</div>
+                </div>
+                <div>
+                    <div class="kpi-title">Ersparnis</div>
+                    <div class="kpi-value" id="val-self-consumed" style="font-size: 18px; color: #c8ccdc">-- kWh</div>
+                    <div class="kpi-value" id="val-savings" style="color: #fbbf24;">-- €</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="center">
+            <div class="info-card-grid">
+                <div class="info-card accent-green" id="card-self-sufficiency">
+                    <div class="info-card-icon">⚡</div>
+                    <div class="info-card-label">Autarkie</div>
+                    <div class="info-card-value" id="val-self-sufficiency">--%</div>
+                    <div class="info-card-sub">Eigenversorgungsgrad</div>
+                </div>
+                <div class="info-card accent-yellow" id="card-self-consumption">
+                    <div class="info-card-icon">☀️</div>
+                    <div class="info-card-label">Eigenverbrauch</div>
+                    <div class="info-card-value" id="val-self-consumption">--%</div>
+                    <div class="info-card-sub">Anteil selbst genutzt</div>
+                </div>
+                <div class="info-card accent-pv-card" id="card-today-pv">
+                    <div class="info-card-icon">🔆</div>
+                    <div class="info-card-label">PV heute</div>
+                    <div class="info-card-value" id="val-today-pv">-- kWh</div>
+                    <div class="info-card-sub">Erzeugt</div>
+                </div>
+                <div class="info-card accent-red" id="card-today-load">
+                    <div class="info-card-icon">🏠</div>
+                    <div class="info-card-label">Verbrauch heute</div>
+                    <div class="info-card-value" id="val-today-load">-- kWh</div>
+                    <div class="info-card-sub">Verbraucht</div>
+                </div>
+                <div class="info-card accent-purple" id="card-today-grid-in">
+                    <div class="info-card-icon">⬇️</div>
+                    <div class="info-card-label">Netzbezug heute</div>
+                    <div class="info-card-value" id="val-today-grid-in">-- kWh</div>
+                    <div class="info-card-sub">Importiert</div>
+                </div>
+                <div class="info-card accent-purple-light" id="card-today-grid-out">
+                    <div class="info-card-icon">⬆️</div>
+                    <div class="info-card-label">Einspeisung heute</div>
+                    <div class="info-card-value" id="val-today-grid-out">-- kWh</div>
+                    <div class="info-card-sub">Exportiert</div>
+                </div>
+                <div class="info-card accent-dim placeholder-card">
+                    <div class="info-card-icon">🔋</div>
+                    <div class="info-card-label">Akku-Zyklen</div>
+                    <div class="info-card-value">--</div>
+                    <div class="info-card-sub">Demnächst verfügbar</div>
+                </div>
+                <div class="info-card accent-dim placeholder-card">
+                    <div class="info-card-icon">🌤️</div>
+                    <div class="info-card-label">Solarprognose</div>
+                    <div class="info-card-value">--</div>
+                    <div class="info-card-sub">Demnächst verfügbar</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="right">
+            <div class="chart-card" id="sankey-card">
+                <h3>Energiefluss</h3>
+                <div id="plotly-sankey" class="chart-container"></div>
+            </div>
+        </div>
+
+        <div id="realtime-chart" class="chart-card full-width">
+            <h3>Verlauf 60s</h3>
+            <div id="plotly-live-line" class="chart-container"></div>
+        </div>
+    </div>
+
+    <div id="tab-verlauf" class="tab-content"> 
+        <div id="plotly-verlauf" class="plotly-box"></div>
+    </div>
+
+    <div id="tab-hourly" class="tab-content">
+        <div id="plotly-hourly" class="plotly-box"></div>
+    </div>
+
+</body>
+</html>
