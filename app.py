@@ -3,7 +3,7 @@ import gzip
 import logging
 import threading
 from flask import Flask, jsonify, render_template, request, make_response
-from config import BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET, setup_logging
+from config import BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET, FLASK_PORT, setup_logging
 from database import init_telemetry_database, init_hourly_database
 import modbus_worker
 import charts
@@ -25,7 +25,8 @@ def get_live_data():
 
 @app.route('/api/data/telemetry')
 def data_telemetry():
-    raw = charts.get_telemetry_data()
+    days = None if request.args.get('range') == 'all' else 1
+    raw = charts.get_telemetry_data(days)
     # Gzip compress the response for Pi's slow connection
     raw_bytes = raw if isinstance(raw, bytes) else raw.encode('utf-8')
     compressed = gzip.compress(raw_bytes, compresslevel=6)
@@ -159,5 +160,5 @@ if __name__ == '__main__':
     threading.Thread(target=modbus_worker.poll_modbus_loop, daemon=True).start()
     threading.Thread(target=modbus_worker.poll_hourly_loop, daemon=True).start()
     
-    logger.info("Dashboard running on http://0.0.0.0:5000")
-    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
+    logger.info(f"Dashboard running on http://0.0.0.0:{FLASK_PORT}")
+    app.run(host='0.0.0.0', port=FLASK_PORT, debug=False, threaded=True)

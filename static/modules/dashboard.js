@@ -1,92 +1,51 @@
 const maxLivePoints = 60;
 let historyData = { times: [], pv: [], load: [], bat: [], meter: [] };
-let sankeyData = null;
-let sankeyLayout = null;
+let sankeyChart = null;
+let liveChart = null;
 
 
-function getRelativeTimeLabels(count) {
-    const labels = [];
+function getRelativeTimes(count) {
+    const xs = [];
     for (let i = 0; i < count; i++) {
-        const secondsAgo = (count - 1 - i) * 2;
-        labels.push(`${secondsAgo}s`);
+        xs.push(-(count - 1 - i) * 2);
     }
-    return labels;
+    return xs;
+}
+
+function createLiveChart(containerId) {
+    const container = document.getElementById(containerId);
+    const axis = UPLOT_AXIS;
+    const series = (label, color) => ({ label, stroke: color, width: 2, value: (u, v) => v == null ? '--' : v + ' W' });
+    const opts = {
+        width: container.clientWidth || 600,
+        height: 150,
+        cursor: { drag: { x: false, y: false } },
+        scales: { x: { time: false } },
+        axes: [
+            { ...axis, values: (u, vals) => vals.map(v => -v + 's') },
+            { ...axis, size: 55 }
+        ],
+        series: [
+            { label: 'Zeit', value: (u, v) => v == null ? '--' : -v + 's' },
+            series('PV', '#ffd100'),
+            series('Verbrauch', '#c94545'),
+            series('Akku (positiv bei Ladend)', '#11dd00'),
+            series('Netz (positiv bei Einspeisung)', '#6c019e')
+        ]
+    };
+    const chart = new uPlot(opts, [[], [], [], [], []], container);
+    fitToContainer(chart, container);
+    return chart;
 }
 
 
 function initializeDashboard() {
-    // 1. SoC Gauge
-    Plotly.newPlot('plotly-soc', [{
-        type: "indicator",
-        mode: "gauge+number",
-        value: 0,
-        number: { suffix: "%", font: { color: "#10b981", size: 32 } },
-        textfont: { color: '#f0f9ff', size: 14 },
-        gauge: {
-            axis: { range: [0, 100], tickwidth: 1, tickcolor: "#f0f9ff", tickfont: { color: '#a6a9b0', size: 12 } },
-            bar: { color: "#10b981", size: 2 },
-            bgcolor: "#334155",
-            borderwidth: 0
-        }
-    }], {
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(0,0,0,0)',
-        margin: { t: 25, b: 15, l: 30, r: 30 }
-    }, {responsive: false, displayModeBar: false});
-
-
     // 2. Sankey Energiefluss
-    sankeyData = [{
-        type: 'sankey',
-        orientation: 'h',
-        arrangement: 'snap',
-        node: {
-            pad: 20,
-            thickness: 18,
-            label: ['PV', 'Akku', 'Netz', 'Verbrauch'],
-            color: ['#f59e0b', '#10b981', '#aa00ff', '#c94545']
-        },
-        link: {
-            source: [0, 0, 0, 1, 2],
-            target: [3, 1, 2, 3, 3],
-            value:  [1, 1, 1, 0, 0],
-            color:  [
-                'rgba(245,158,11,0.35)',
-                'rgba(16,185,129,0.35)',
-                'rgba(170,0,255,0.35)',
-                'rgba(16,185,129,0.35)',
-                'rgba(170,0,255,0.35)'
-            ]
-        }
-    }];
-    sankeyLayout = {
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(0,0,0,0)',
-        margin: { t: 10, b: 10, l: 10, r: 10 },
-        font: { color: '#cbd5e1', size: 13 },
-        transition: { duration: 0 }
-    };
-    Plotly.newPlot('plotly-sankey', sankeyData, sankeyLayout, {responsive: true, displayModeBar: false});
+    sankeyChart = new SankeyChart('powerflow-chart');
 
 
     // 4. Live Liniendiagramm
-    Plotly.newPlot('plotly-live-line', [
-        { x: [], y: [], name: 'PV', mode: 'lines', line: { color: '#ffd100', width: 2 } },
-        { x: [], y: [], name: 'Verbrauch', mode: 'lines', line: { color: '#c94545', width: 2 } },
-        { x: [], y: [], name: 'Akku (positiv bei Ladend)', mode: 'lines', line: { color: '#11dd00', width: 2 } },
-        { x: [], y: [], name: 'Netz (positiv bei Einspeisung)', mode: 'lines', line: { color: '#6c019e', width: 2 } }
-    ], {
-        template: 'plotly_dark',
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(0,0,0,0)',
-        margin: { t: 20, b: 40, l: 40, r: 20 },
-        hovermode: 'x unified',
-        hoverlabel: { bgcolor: '#1e293b', font: { color: '#f0f9ff', size: 14 }, bordercolor: '#475569' },
-        legend: { orientation: 'h', x: 0.2, y: 1.25, font: { color: '#cbd5e1', size: 15 } },
-        xaxis: { tickfont: { color: '#a6a9b0', size: 12 }, gridcolor: '#283046' },
-        yaxis: { tickfont: { color: '#a6a9b0', size: 12 }, gridcolor: '#283046' },
-        dragmode: false
-    }, {responsive: true, displayModeBar: false, scrollZoom: false});
+    liveChart = createLiveChart('chart-live-line');
 
     // Polling starten
     setInterval(updateDashboard, 2000);
@@ -144,22 +103,28 @@ function updateDashboard() {
                 batPwrEl.style.color = '#c7c8cc';
             }
 
-            Plotly.restyle('plotly-soc', { value: soc });
+            const gradientColor = Math.round(((100 - soc) / 100) * 255).toString(16).padStart(2, '0') + Math.round((soc / 100) * 255).toString(16).padStart(2, '0') + '00aa';
+            document.getElementById('val-bat-soc').innerText = soc + "%";
+            document.getElementById('kpi-battery').style.background = 'linear-gradient(to right, #' + gradientColor + ' 0% ' + (soc-5) + '%, #000000aa ' + (soc+5) + '% 100%)';
+            console.log(document.getElementById('kpi-battery').style.background);
 
-            const batCharge = batPwr < 0 ? Math.abs(batPwr) : 0;
-            const batDischarge = batPwr > 0 ? batPwr : 0;
-            const gridFeed = meter > 0 ? meter : 0;
-            const gridTake = meter < 0 ? Math.abs(meter) : 0;
+            const minFlow = 10;
+            const clip = v => (v >= minFlow ? v : 0);
+            const batCharge = clip(batPwr < 0 ? Math.abs(batPwr) : 0);
+            const batDischarge = clip(batPwr > 0 ? batPwr : 0);
+            const gridFeed = clip(meter > 0 ? meter : 0);
+            const gridTake = clip(meter < 0 ? Math.abs(meter) : 0);
 
             // Sankey links: PV→Load, PV→Battery, PV→Grid, Battery→Load, Grid→Load
-            const pvToLoad = Math.max(1, pv - batCharge - gridFeed);
-            const pvToBat = Math.max(batCharge > 0 ? 1 : 0, batCharge);
-            const pvToGrid = Math.max(gridFeed > 0 ? 1 : 0, gridFeed);
-            const batToLoad = Math.max(batDischarge > 0 ? 1 : 0, batDischarge);
-            const gridToLoad = Math.max(gridTake > 0 ? 1 : 0, gridTake);
+            const pvToLoad = Math.max(0, pv - batCharge - gridFeed);
 
-            sankeyData[0].link.value = [pvToLoad, pvToBat, pvToGrid, batToLoad, gridToLoad];
-            Plotly.react('plotly-sankey', sankeyData, sankeyLayout);
+            sankeyChart.setData([
+                { from: 'pv', to: 'load', value: pvToLoad },
+                { from: 'pv', to: 'batIn', value: batCharge },
+                { from: 'pv', to: 'gridOut', value: gridFeed },
+                { from: 'batOut', to: 'load', value: batDischarge },
+                { from: 'gridIn', to: 'load', value: gridTake }
+            ]);
 
             historyData.times.push(data.timestamp);
             historyData.pv.push(pv);
@@ -175,11 +140,10 @@ function updateDashboard() {
                 historyData.meter.shift();
             }
 
-            const relativeLabels = getRelativeTimeLabels(historyData.times.length);
-            Plotly.update('plotly-live-line', {
-                x: [relativeLabels, relativeLabels, relativeLabels, relativeLabels],
-                y: [historyData.pv, historyData.load, historyData.bat, historyData.meter]
-            });
+            liveChart.setData([
+                getRelativeTimes(historyData.times.length),
+                historyData.pv, historyData.load, historyData.bat, historyData.meter
+            ]);
             
         })
         .catch(err => console.error("Fehler beim Abrufen der Live-Daten:", err));

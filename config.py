@@ -1,13 +1,16 @@
 import os
 import logging
 from logging.handlers import RotatingFileHandler
+from dotenv import load_dotenv
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 INVERTER_IP = os.environ.get('INVERTER_IP', '192.168.1.100')
 PORT = int(os.environ.get('MODBUS_PORT', '502'))
 UNIT_ID = int(os.environ.get('MODBUS_UNIT_ID', '247'))
 POLL_INTERVAL = int(os.environ.get('POLL_INTERVAL', '1'))
+FLASK_PORT = int(os.environ.get('FLASK_PORT', '80'))
 
 GRID_OUT_OFFSET = float(os.environ.get('GRID_OUT_OFFSET', '0'))
 GRID_IN_OFFSET = float(os.environ.get('GRID_IN_OFFSET', '0'))

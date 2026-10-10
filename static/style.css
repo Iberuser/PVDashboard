@@ -138,11 +138,7 @@ h3 {
 #realtime-chart {
     grid-column: span 10 / span 10;
     grid-row: span 3 / span 3;
-    height: 110%;
-    padding-bottom: 0;
-}
-#plotly-live-line {
-    margin-top: -3rem;
+    height: 105%;
 }
 
 
@@ -194,26 +190,61 @@ h3 {
     color: #64748b;
 }
 
-.info-card.accent-green  { border-left-color: #10b981; }
-.info-card.accent-green .info-card-value  { color: #10b981; }
+.info-card.accent-green {
+    border-left-color: #10b981;
+}
 
-.info-card.accent-yellow { border-left-color: #f59e0b; }
-.info-card.accent-yellow .info-card-value { color: #f59e0b; }
+.info-card.accent-green .info-card-value {
+    color: #10b981;
+}
 
-.info-card.accent-pv-card { border-left-color: #ffd100; }
-.info-card.accent-pv-card .info-card-value { color: #ffd100; }
+.info-card.accent-yellow {
+    border-left-color: #f59e0b;
+}
 
-.info-card.accent-red { border-left-color: #c94545; }
-.info-card.accent-red .info-card-value { color: #c94545; }
+.info-card.accent-yellow .info-card-value {
+    color: #f59e0b;
+}
 
-.info-card.accent-purple { border-left-color: #aa00ff; }
-.info-card.accent-purple .info-card-value { color: #aa00ff; }
+.info-card.accent-pv-card {
+    border-left-color: #ffd100;
+}
 
-.info-card.accent-purple-light { border-left-color: #d084ff; }
-.info-card.accent-purple-light .info-card-value { color: #d084ff; }
+.info-card.accent-pv-card .info-card-value {
+    color: #ffd100;
+}
 
-.info-card.accent-dim { border-left-color: #334155; }
-.info-card.accent-dim .info-card-value { color: #475569; }
+.info-card.accent-red {
+    border-left-color: #c94545;
+}
+
+.info-card.accent-red .info-card-value {
+    color: #c94545;
+}
+
+.info-card.accent-purple {
+    border-left-color: #aa00ff;
+}
+
+.info-card.accent-purple .info-card-value {
+    color: #aa00ff;
+}
+
+.info-card.accent-purple-light {
+    border-left-color: #d084ff;
+}
+
+.info-card.accent-purple-light .info-card-value {
+    color: #d084ff;
+}
+
+.info-card.accent-dim {
+    border-left-color: #334155;
+}
+
+.info-card.accent-dim .info-card-value {
+    color: #475569;
+}
 
 .placeholder-card {
     opacity: 0.5;
@@ -286,21 +317,67 @@ h3 {
 
 #val-bat-pwr {
     text-align: center;
+    font-size: 1.7rem;
     margin-top: 0;
 }
 
-.chart-card #plotly-soc {
+#kpi-battery {
     height: auto;
-    margin-top: -2rem;
+    min-height: 8rem;
+    width: 95%;
+    border-radius: 1rem;
+    border: 3px solid #475569;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    font-size: 2rem;
+    font-weight: bold;
+}
+
+#kpi-battery-contact {
+    position: absolute;
+    right: -12px;
+    top: 30%;
+    border: 4px solid #454f62;
+    width: 1rem;
+    height: 30%;
+    border-radius: 20%;
+    background-color: #94a3b8;
 }
 
 #sankey-card {
     height: 100%;
 }
 
-#plotly-sankey {
-    margin-top: 0;
+#powerflow-chart {
     height: calc(100% - 30px);
+}
+
+
+.u-legend {
+    color: #cbd5e1;
+    font-size: 14px;
+}
+
+.chart-toolbar {
+    position: absolute;
+    top: 8px;
+    right: 70px;
+    z-index: 10;
+    display: flex;
+    gap: 6px;
+}
+
+.chart-toolbar button {
+    background: #1e293b;
+    color: #cbd5e1;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    padding: 2px 10px;
+    cursor: pointer;
 }
 
 #earnings {
@@ -309,6 +386,7 @@ h3 {
     justify-content: space-between;
     gap: 16px;
 }
+
 #earnings > div {
     width: 50%;
 }
@@ -321,11 +399,10 @@ h3 {
     grid-column: 1 / -1;
 }
 
-.plotly-box {
+.chart-box {
     width: 100%;
     height: 94vh;
 }
-
 
 
 /* ============================================================================
@@ -347,7 +424,6 @@ h3 {
     .tab-btn:nth-child(3) {
         display: none;
     }*/
-
     .tab-btn {
         font-size: 0.9rem;
         padding: 6px 10px;
@@ -396,7 +472,7 @@ h3 {
     }
 
     #realtime-chart .chart-container {
-        min-height: 100%;
+        min-height: 320px;
     }
 
     /* Adjust realtime chart */

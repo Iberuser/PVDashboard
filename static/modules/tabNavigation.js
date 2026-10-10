@@ -1,72 +1,127 @@
 let loadedCharts = { verlauf: false, hourly: false };
 
-function loadTelemetryChart() {
-    const chartDiv = document.getElementById('plotly-verlauf');
+function socGradient(u, alpha) {
+    const y0 = u.valToPos(0, '%', true);
+    const y1 = u.valToPos(100, '%', true);
+    if (!isFinite(y0) || !isFinite(y1)) return `rgba(17,221,0,${alpha})`;
+    const g = u.ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0.1, `rgba(220,38,38,${alpha})`);
+    g.addColorStop(0.4, `rgba(250,204,21,${alpha})`);
+    g.addColorStop(0.8, `rgba(17,221,0,${alpha})`);
+    return g;
+}
 
-    fetch('/api/data/telemetry')
-        .then(res => res.json())
-        .then(data => {
-            if (!data || !data.t || data.t.length === 0) {
-                chartDiv.innerText = "Keine Daten gefunden oder DB-Datei nicht erreichbar.";
-                return;
+function telemetryOpts(container, scatter) {
+    const watt = (u, v) => v == null ? '--' : v + ' W';
+    const powerSeries = (label, color) => scatter
+        ? { label, stroke: color, scale: 'W', value: watt, paths: () => null, points: { show: true, size: 3, width: 0, fill: color } }
+        : { label, stroke: color, scale: 'W', value: watt, width: 1 };
+    return {
+        width: container.clientWidth || 800,
+        height: 300,
+        cursor: { drag: { x: true, y: false }, points: { size: 6 } },
+        scales: {
+            x: { time: true },
+            W: { range: [-3100, 8300] },
+            '%': { range: [0, 100] }
+        },
+        axes: [
+            {
+                ...UPLOT_AXIS,
+                values: [
+                    [86400, '{DD}.{MM}', null, null, null, null, null, null, 1],
+                    [3600, '{HH}:{mm}', '\n{DD}.{MM}', null, '\n{DD}.{MM}', null, null, null, 1],
+                    [60, '{HH}:{mm}', '\n{DD}.{MM}', null, '\n{DD}.{MM}', null, null, null, 1],
+                    [1, '{HH}:{mm}:{ss}', '\n{DD}.{MM}', null, '\n{DD}.{MM} {HH}:{mm}', null, '\n{HH}:{mm}', null, 1]
+                ]
+            },
+            { ...UPLOT_AXIS, scale: 'W', label: 'Watt', labelFont: '12px sans-serif', size: 60 },
+            { ...UPLOT_AXIS, scale: '%', label: 'Akku %', labelFont: '12px sans-serif', side: 1, grid: { show: false }, size: 50 }
+        ],
+        series: [
+            { label: 'Zeit', value: '{DD}.{MM}.{YYYY} {HH}:{mm}:{ss}' },
+            powerSeries('PV', '#ffd100'),
+            powerSeries('Verbrauch', '#c94545'),
+            powerSeries('Akku', '#00aaff'),
+            powerSeries('Netz', '#aa00ff'),
+            {
+                label: 'Akku %', scale: '%', width: 1.5,
+                stroke: u => socGradient(u, 1),
+                fill: u => socGradient(u, 0.1),
+                value: (u, v) => v == null ? '--' : v + ' %'
             }
+        ]
+    };
+}
 
-            const traces = [
-                {
-                    x: data.t, y: data.pv_input_power, name: 'PV',
-                    type: 'scattergl', mode: 'markers', marker: { size: 2, color: '#ffd100' },
-                    yaxis: 'y2'
-                },
-                {
-                    x: data.t, y: data.load_combined_power, name: 'Verbrauch',
-                    type: 'scattergl', mode: 'markers', marker: { size: 2, color: '#c94545' },
-                    yaxis: 'y2'
-                },
-                {
-                    x: data.t, y: data.battery_power, name: 'Akku',
-                    type: 'scattergl', mode: 'markers', marker: { size: 2, color: '#00aaff' },
-                    yaxis: 'y2'
-                },
-                {
-                    x: data.t, y: data.meter_power, name: 'Netz',
-                    type: 'scattergl', mode: 'markers', marker: { size: 2, color: '#aa00ff' },
-                    yaxis: 'y2'
-                },
-                {
-                    x: data.t, y: data.battery_soc, name: 'Akku %',
-                    type: 'scattergl', mode: 'lines', line: { color: '#11dd00', width: 1.5 },
-                    fill: 'tozeroy', fillcolor: 'rgba(143, 238, 20, 0.05)',
-                    yaxis: 'y1'
-                },
-            ];
+function loadTelemetryChart() {
+    const chartDiv = document.getElementById('chart-verlauf');
+    let scatter = false;
+    let allTime = false;
+    let plotData = null;
+    let chart = null;
+    let observer = null;
 
-            const layout = {
-                template: 'plotly_dark',
-                paper_bgcolor: 'rgba(0,0,0,0)',
-                plot_bgcolor: 'rgba(0,0,0,0)',
-                hovermode: 'closest',
-                hoverlabel: { bgcolor: '#1e293b', font: { color: '#f0f9ff' }, bordercolor: '#475569' },
-                legend: { font: { color: '#cbd5e1' }, y: 0.95 },
-                yaxis: { title: { text: 'Akku %', font: { color: '#cbd5e1' } }, side: 'right', range: [0, 100], tickfont: { color: '#a6a9b0' }, gridcolor: '#283046' },
-                yaxis2: { title: { text: 'Watt', font: { color: '#cbd5e1' } }, range: [-3100, 8300], side: 'left', overlaying: 'y', tickfont: { color: '#a6a9b0' }, gridcolor: '#283046' },
-                xaxis: { tickfont: { color: '#a6a9b0' }, gridcolor: '#283046' },
-                updatemenus: [{
-                    buttons: [
-                        { method: 'restyle', label: 'Scatter', args: [{ mode: 'markers' }, [0, 1, 2, 3]] },
-                        { method: 'restyle', label: 'Lines', args: [{ mode: 'lines' }, [0, 1, 2, 3]] },
-                    ],
-                    showactive: false,
-                    font: { color: '#cbd5e1' },
-                    x: 1.06,
-                    y: 1,
-                }],
-                margin: { t: 10, r: 20, b: 30, l: 60 },
-            };
+    const toolbar = document.createElement('div');
+    toolbar.className = 'chart-toolbar';
+    const modeBtn = document.createElement('button');
+    modeBtn.textContent = 'Scatter';
+    const rangeBtn = document.createElement('button');
+    rangeBtn.textContent = 'Gesamt';
+    toolbar.append(rangeBtn, modeBtn);
 
-            Plotly.newPlot(chartDiv, traces, layout, { responsive: true });
-            loadedCharts.verlauf = true;
-        })
-        .catch(err => console.error("Telemetry fetch error:", err));
+    const build = keepZoom => {
+        const xRange = keepZoom && chart ? [chart.scales.x.min, chart.scales.x.max] : null;
+        if (observer) observer.disconnect();
+        if (chart) chart.destroy();
+        chart = new uPlot(telemetryOpts(chartDiv, scatter), plotData, chartDiv);
+        observer = fitToContainer(chart, chartDiv);
+        if (xRange) chart.setScale('x', { min: xRange[0], max: xRange[1] });
+        chartDiv.appendChild(toolbar);
+    };
+
+    const load = () => {
+        rangeBtn.disabled = true;
+        fetch('/api/data/telemetry' + (allTime ? '?range=all' : ''))
+            .then(res => res.json())
+            .then(data => {
+                if (!data || !data.t || data.t.length === 0) {
+                    if (observer) observer.disconnect();
+                    if (chart) chart.destroy();
+                    chart = null;
+                    chartDiv.innerText = "Keine Daten gefunden oder DB-Datei nicht erreichbar.";
+                    chartDiv.appendChild(toolbar);
+                    return;
+                }
+                plotData = [
+                    data.t.map(s => new Date(s.replace(' ', 'T')).getTime() / 1000),
+                    data.pv_input_power,
+                    data.load_combined_power,
+                    data.battery_power,
+                    data.meter_power,
+                    data.battery_soc
+                ];
+                chartDiv.innerHTML = '';
+                build(false);
+                loadedCharts.verlauf = true;
+            })
+            .catch(err => console.error("Telemetry fetch error:", err))
+            .finally(() => { rangeBtn.disabled = false; });
+    };
+
+    modeBtn.onclick = () => {
+        if (!plotData) return;
+        scatter = !scatter;
+        modeBtn.textContent = scatter ? 'Lines' : 'Scatter';
+        build(true);
+    };
+    rangeBtn.onclick = () => {
+        allTime = !allTime;
+        rangeBtn.textContent = allTime ? '1 Tag' : 'Gesamt';
+        load();
+    };
+
+    load();
 }
 
 
@@ -82,7 +137,7 @@ const hourlyColumnDefs = {
 };
 
 function loadHourlyChart() {
-    const chartDiv = document.getElementById('plotly-hourly');
+    const chartDiv = document.getElementById('chart-hourly');
 
     fetch('/api/data/hourly')
         .then(res => res.json())
@@ -92,41 +147,82 @@ function loadHourlyChart() {
                 return;
             }
 
-            const traces = data.columns.map(col => {
-                const def = hourlyColumnDefs[col] || { name: col, color: '#aaaaaa', group: 'main' };
-                return {
-                    type: 'bar',
-                    x: data.hours,
-                    y: data[col],
-                    name: def.name,
-                    marker: { color: def.color },
-                    offsetgroup: def.group
-                };
-            });
+            const defs = data.columns.map(col => hourlyColumnDefs[col] || { name: col, color: '#aaaaaa', group: 'main' });
+            const groups = [...new Set(defs.map(d => d.group))];
+            const xs = data.hours.map((_, i) => i);
 
-            const layout = {
-                template: 'plotly_dark',
-                hovermode: 'x unified',
-                barmode: 'relative',
-                paper_bgcolor: 'rgba(0,0,0,0)',
-                plot_bgcolor: 'rgba(0,0,0,0)',
-                yaxis: {
-                    zeroline: true,
-                    zerolinecolor: '#ffffff',
-                    zerolinewidth: 1.5,
-                    title: 'kWh',
-                },
-                legend: {
-                    x: 0.02, y: 0.98,
-                    xanchor: 'left', yanchor: 'top',
-                    bgcolor: 'rgba(10, 10, 10, 0.5)',
-                    bordercolor: 'rgba(255, 255, 255, 0.2)',
-                    borderwidth: 1
-                },
-                margin: { t: 0, r: 20, b: 20, l: 50 }
+            let maxPos = 0, minNeg = 0;
+            for (let i = 0; i < xs.length; i++) {
+                for (const g of groups) {
+                    let pos = 0, neg = 0;
+                    data.columns.forEach((col, s) => {
+                        if (defs[s].group !== g) return;
+                        const v = data[col][i] || 0;
+                        if (v >= 0) pos += v; else neg += v;
+                    });
+                    maxPos = Math.max(maxPos, pos);
+                    minNeg = Math.min(minNeg, neg);
+                }
+            }
+
+            const drawBars = u => {
+                const ctx = u.ctx;
+                const { left, top, width, height } = u.bbox;
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(left, top, width, height);
+                ctx.clip();
+                const slot = (u.valToPos(1, 'x', true) - u.valToPos(0, 'x', true)) * 0.8;
+                const barW = slot / groups.length;
+                const y0 = u.valToPos(0, 'y', true);
+                for (let i = 0; i < xs.length; i++) {
+                    const xStart = u.valToPos(i, 'x', true) - slot / 2;
+                    groups.forEach((g, gi) => {
+                        let pos = 0, neg = 0;
+                        data.columns.forEach((col, s) => {
+                            if (defs[s].group !== g || !u.series[s + 1].show) return;
+                            const v = data[col][i] || 0;
+                            const base = v >= 0 ? pos : neg;
+                            const yA = u.valToPos(base, 'y', true);
+                            const yB = u.valToPos(base + v, 'y', true);
+                            ctx.fillStyle = defs[s].color;
+                            ctx.fillRect(xStart + gi * barW, Math.min(yA, yB), barW, Math.abs(yB - yA));
+                            if (v >= 0) pos += v; else neg += v;
+                        });
+                    });
+                }
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5 * devicePixelRatio;
+                ctx.beginPath();
+                ctx.moveTo(left, y0);
+                ctx.lineTo(left + width, y0);
+                ctx.stroke();
+                ctx.restore();
             };
 
-            Plotly.newPlot(chartDiv, traces, layout, { responsive: true });
+            const kwh = (u, v) => v == null ? '--' : v.toFixed(2) + ' kWh';
+            const opts = {
+                width: chartDiv.clientWidth || 800,
+                height: 300,
+                cursor: { drag: { x: false, y: false }, points: { show: false } },
+                scales: {
+                    x: { time: false, range: [-0.5, xs.length - 0.5] },
+                    y: { range: [minNeg * 1.05, maxPos * 1.05] }
+                },
+                axes: [
+                    { ...UPLOT_AXIS, splits: () => xs, values: (u, vals) => vals.map(v => data.hours[v] ?? '') },
+                    { ...UPLOT_AXIS, label: 'kWh', labelFont: '12px sans-serif', size: 60 }
+                ],
+                series: [
+                    { label: 'Stunde', value: (u, v) => v == null ? '--' : data.hours[v] },
+                    ...defs.map(d => ({ label: d.name, stroke: d.color, fill: d.color, paths: () => null, points: { show: false }, value: kwh }))
+                ],
+                hooks: { draw: [drawBars] }
+            };
+
+            chartDiv.innerHTML = '';
+            const chart = new uPlot(opts, [xs, ...data.columns.map(c => data[c])], chartDiv);
+            fitToContainer(chart, chartDiv);
             loadedCharts.hourly = true;
         })
         .catch(err => console.error("Hourly fetch error:", err));
@@ -140,16 +236,10 @@ function openTab(evt, tabId) {
     document.getElementById(tabId).classList.add('active');
     evt.currentTarget.classList.add('active');
 
-    if (tabId === 'tab-verlauf') {
-        const chartDiv = document.getElementById('plotly-verlauf');
-
-        if (!loadedCharts.verlauf) {
-            requestAnimationFrame(() => {
-                loadTelemetryChart();
-            });
-        } else {
-            Plotly.Plots.resize(chartDiv);
-        }
+    if (tabId === 'tab-verlauf' && !loadedCharts.verlauf) {
+        requestAnimationFrame(() => {
+            loadTelemetryChart();
+        });
     } else if (tabId === 'tab-hourly' && !loadedCharts.hourly) {
         loadHourlyChart();
     }

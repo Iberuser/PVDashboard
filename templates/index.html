@@ -4,10 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FoxESS PV Dashboard</title>
-    <script src="https://cdn.jsdelivr.net/npm/plotly.js@2.27.0/dist/plotly.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.iife.min.js"></script>
     <link rel="stylesheet" href="static/style.css">
+    <script src="{{ url_for('static', filename='modules/uplotUtils.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/tabNavigation.js') }}"></script>
-    <!-- powerFlowCanvas.js removed: canvas replaced by info cards -->
+    <script src="{{ url_for('static', filename='modules/sankey.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/dashboard.js') }}"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
 </head>
@@ -37,9 +39,11 @@
             </div>
 
             <div class="chart-card">
-                <h3>Akku</h3>
-                <div id="plotly-soc" class="chart-container"></div>
-                <div class="kpi-value" id="val-bat-pwr">-- W</div>
+                <div id="kpi-battery">
+                    <div id="val-bat-soc">-- %</div>
+                    <div id="val-bat-pwr">-- W</div>
+                    <div id="kpi-battery-contact"></div>
+                </div>
             </div>
 
             <div id="earnings" class="chart-card">
@@ -116,23 +120,21 @@
 
         <div id="right">
             <div class="chart-card" id="sankey-card">
-                <h3>Energiefluss</h3>
-                <div id="plotly-sankey" class="chart-container"></div>
+                <div id="powerflow-chart" class="chart-container"></div>
             </div>
         </div>
 
         <div id="realtime-chart" class="chart-card full-width">
-            <h3>Verlauf 60s</h3>
-            <div id="plotly-live-line" class="chart-container"></div>
+            <div id="chart-live-line" class="chart-container"></div>
         </div>
     </div>
 
     <div id="tab-verlauf" class="tab-content"> 
-        <div id="plotly-verlauf" class="plotly-box"></div>
+        <div id="chart-verlauf" class="chart-box"></div>
     </div>
 
     <div id="tab-hourly" class="tab-content">
-        <div id="plotly-hourly" class="plotly-box"></div>
+        <div id="chart-hourly" class="chart-box"></div>
     </div>
 
 </body>
