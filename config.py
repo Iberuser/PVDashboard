@@ -14,6 +14,9 @@ FLASK_PORT = int(os.environ.get('FLASK_PORT', '80'))
 
 GRID_OUT_OFFSET = float(os.environ.get('GRID_OUT_OFFSET', '0'))
 GRID_IN_OFFSET = float(os.environ.get('GRID_IN_OFFSET', '0'))
+BATTERY_CAPACITY_KWH = float(os.environ.get('BATTERY_CAPACITY_KWH', '0'))
+WEATHER_LAT = float(os.environ.get('WEATHER_LAT', '50.0000'))
+WEATHER_LON = float(os.environ.get('WEATHER_LON', '7.0000'))
 
 DB_TELEMETRY = os.path.join(BASE_DIR, "pv.db")
 DB_HOURLY = os.path.join(BASE_DIR, "pv_hourly.db")

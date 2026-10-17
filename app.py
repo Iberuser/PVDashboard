@@ -3,7 +3,7 @@ import gzip
 import logging
 import threading
 from flask import Flask, jsonify, render_template, request, make_response
-from config import BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET, FLASK_PORT, setup_logging
+from config import BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET, BATTERY_CAPACITY_KWH, WEATHER_LAT, WEATHER_LON, FLASK_PORT, setup_logging
 from database import init_telemetry_database, init_hourly_database
 import modbus_worker
 import charts
@@ -17,7 +17,7 @@ app = Flask(__name__, template_folder=template_dir)
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index.html', weather_location={'lat': WEATHER_LAT, 'lon': WEATHER_LON})
 
 @app.route('/api/live')
 def get_live_data():
@@ -149,6 +149,58 @@ def daily_stats():
             'pv_kwh': 0, 'load_kwh': 0, 'grid_in_kwh': 0, 'grid_out_kwh': 0,
             'self_sufficiency_pct': 0, 'self_consumption_pct': 0,
         })
+
+
+@app.route('/api/total_stats')
+def total_stats():
+    """Lifetime totals from the latest hourly counter snapshot."""
+    import sqlite3
+    empty = {'pv_kwh': 0, 'self_sufficiency_pct': 0, 'self_consumption_pct': 0, 'battery_cycles': None}
+    try:
+        conn = sqlite3.connect(DB_HOURLY, timeout=5)
+        try:
+            row = conn.execute("SELECT pv_total_power, total_discharge_power, total_power_of_feeder_network, total_power_taken, total_power_load FROM telemetry ORDER BY timestamp DESC LIMIT 1").fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return jsonify(empty)
+        pv, discharge, grid_out, grid_in, load = [(v or 0) / 10 for v in row]
+        grid_out -= GRID_OUT_OFFSET
+        grid_in -= GRID_IN_OFFSET
+        return jsonify({
+            'pv_kwh': round(pv, 1),
+            'self_sufficiency_pct': max(0, round((load - grid_in) / load * 100, 1)) if load > 0 else 0,
+            'self_consumption_pct': max(0, round((pv - grid_out) / pv * 100, 1)) if pv > 0 else 0,
+            'battery_cycles': round(discharge / BATTERY_CAPACITY_KWH, 1) if BATTERY_CAPACITY_KWH > 0 else None,
+        })
+    except Exception as e:
+        logger.error(f"Failed to compute total stats: {e}")
+        return jsonify(empty)
+
+
+@app.route('/api/data/hourly_pv')
+def hourly_pv():
+    """Hourly averages of PV power and battery SoC for the last N days."""
+    import sqlite3
+    from datetime import datetime, timedelta
+    days = request.args.get('days', 5, type=int)
+    cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d 00:00:00")
+    try:
+        conn = sqlite3.connect(DB_TELEMETRY, timeout=5)
+        try:
+            rows = conn.execute("""
+                SELECT strftime('%Y-%m-%dT%H:00', timestamp) AS h,
+                       ROUND(AVG(CASE WHEN pv_input_power > 0 THEN pv_input_power ELSE 0 END)),
+                       ROUND(AVG(battery_soc), 1)
+                FROM telemetry WHERE timestamp >= ?
+                GROUP BY h ORDER BY h
+            """, (cutoff,)).fetchall()
+        finally:
+            conn.close()
+        return jsonify({'t': [r[0] for r in rows], 'pv': [r[1] for r in rows], 'soc': [r[2] for r in rows]})
+    except Exception as e:
+        logger.error(f"Failed to fetch hourly pv: {e}")
+        return jsonify({'t': [], 'pv': [], 'soc': []})
 
 
 if __name__ == '__main__':

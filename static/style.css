@@ -124,6 +124,38 @@ h3 {
     grid-row: span 7 / span 7;
     grid-column-start: 3;
     position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+}
+
+.kpi-row {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+}
+
+.kpi-row-title {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    border-left: 2px solid #334155;
+    padding-left: 6px;
+}
+
+#weather-card {
+    flex: 1;
+    min-height: 0;
+}
+
+#chart-weather {
+    min-height: 250px;
 }
 
 #right {
@@ -277,7 +309,6 @@ h3 {
     border-radius: 12px;
     padding: 15px;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
-    height: 45%;
 }
 
 

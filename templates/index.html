@@ -7,9 +7,11 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.min.css">
     <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.iife.min.js"></script>
     <link rel="stylesheet" href="static/style.css">
+    <script>window.WEATHER_LOCATION = {{ weather_location | tojson }};</script>
     <script src="{{ url_for('static', filename='modules/uplotUtils.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/tabNavigation.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/sankey.js') }}"></script>
+    <script src="{{ url_for('static', filename='modules/weatherChart.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/dashboard.js') }}"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
 </head>
@@ -66,55 +68,48 @@
         </div>
 
         <div id="center">
-            <div class="info-card-grid">
-                <div class="info-card accent-green" id="card-self-sufficiency">
-                    <div class="info-card-icon">⚡</div>
-                    <div class="info-card-label">Autarkie</div>
-                    <div class="info-card-value" id="val-self-sufficiency">--%</div>
-                    <div class="info-card-sub">Eigenversorgungsgrad</div>
+            <div class="chart-card kpi-row" id="today-card">
+                <div class="kpi-row-title">Heute</div>
+                <div>
+                    <div class="kpi-title">PV</div>
+                    <div class="kpi-value" id="val-today-pv" style="color: #ffd100;">-- kWh</div>
                 </div>
-                <div class="info-card accent-yellow" id="card-self-consumption">
-                    <div class="info-card-icon">☀️</div>
-                    <div class="info-card-label">Eigenverbrauch</div>
-                    <div class="info-card-value" id="val-self-consumption">--%</div>
-                    <div class="info-card-sub">Anteil selbst genutzt</div>
+                <div>
+                    <div class="kpi-title">Verbrauch</div>
+                    <div class="kpi-value" id="val-today-load" style="color: #c94545;">-- kWh</div>
                 </div>
-                <div class="info-card accent-pv-card" id="card-today-pv">
-                    <div class="info-card-icon">🔆</div>
-                    <div class="info-card-label">PV heute</div>
-                    <div class="info-card-value" id="val-today-pv">-- kWh</div>
-                    <div class="info-card-sub">Erzeugt</div>
+                <div>
+                    <div class="kpi-title">Netzbezug</div>
+                    <div class="kpi-value" id="val-today-grid-in" style="color: #aa00ff;">-- kWh</div>
                 </div>
-                <div class="info-card accent-red" id="card-today-load">
-                    <div class="info-card-icon">🏠</div>
-                    <div class="info-card-label">Verbrauch heute</div>
-                    <div class="info-card-value" id="val-today-load">-- kWh</div>
-                    <div class="info-card-sub">Verbraucht</div>
+                <div>
+                    <div class="kpi-title">Einspeisung</div>
+                    <div class="kpi-value" id="val-today-grid-out" style="color: #d084ff;">-- kWh</div>
                 </div>
-                <div class="info-card accent-purple" id="card-today-grid-in">
-                    <div class="info-card-icon">⬇️</div>
-                    <div class="info-card-label">Netzbezug heute</div>
-                    <div class="info-card-value" id="val-today-grid-in">-- kWh</div>
-                    <div class="info-card-sub">Importiert</div>
+            </div>
+
+            <div class="chart-card kpi-row" id="total-card">
+                <div class="kpi-row-title">Gesamt</div>
+                <div>
+                    <div class="kpi-title">PV</div>
+                    <div class="kpi-value" id="val-total-pv" style="color: #ffd100;">-- kWh</div>
                 </div>
-                <div class="info-card accent-purple-light" id="card-today-grid-out">
-                    <div class="info-card-icon">⬆️</div>
-                    <div class="info-card-label">Einspeisung heute</div>
-                    <div class="info-card-value" id="val-today-grid-out">-- kWh</div>
-                    <div class="info-card-sub">Exportiert</div>
+                <div>
+                    <div class="kpi-title">Autarkie</div>
+                    <div class="kpi-value" id="val-self-sufficiency" style="color: #10b981;">--%</div>
                 </div>
-                <div class="info-card accent-dim placeholder-card">
-                    <div class="info-card-icon">🔋</div>
-                    <div class="info-card-label">Akku-Zyklen</div>
-                    <div class="info-card-value">--</div>
-                    <div class="info-card-sub">Demnächst verfügbar</div>
+                <div>
+                    <div class="kpi-title">Eigenverbrauch</div>
+                    <div class="kpi-value" id="val-self-consumption" style="color: #f59e0b;">--%</div>
                 </div>
-                <div class="info-card accent-dim placeholder-card">
-                    <div class="info-card-icon">🌤️</div>
-                    <div class="info-card-label">Solarprognose</div>
-                    <div class="info-card-value">--</div>
-                    <div class="info-card-sub">Demnächst verfügbar</div>
+                <div>
+                    <div class="kpi-title">Akku-Zyklen</div>
+                    <div class="kpi-value" id="val-battery-cycles" style="color: #11dd00;">--</div>
                 </div>
+            </div>
+
+            <div class="chart-card" id="weather-card">
+                <div id="chart-weather" class="chart-container"></div>
             </div>
         </div>
 

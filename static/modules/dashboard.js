@@ -54,6 +54,22 @@ function initializeDashboard() {
     setInterval(updateGridTotals, 10000);
     updateDailyStats();
     setInterval(updateDailyStats, 30000);
+    updateTotalStats();
+    setInterval(updateTotalStats, 300000);
+
+    initializeWeatherChart();
+}
+
+function updateTotalStats() {
+    fetch('/api/total_stats')
+        .then(res => res.json())
+        .then(data => {
+            document.getElementById('val-total-pv').innerText = data.pv_kwh + " kWh";
+            document.getElementById('val-self-sufficiency').innerText = data.self_sufficiency_pct + "%";
+            document.getElementById('val-self-consumption').innerText = data.self_consumption_pct + "%";
+            document.getElementById('val-battery-cycles').innerText = data.battery_cycles ?? "--";
+        })
+        .catch(err => console.error("Fehler beim Abrufen der Gesamtstatistik:", err));
 }
 
 function updateGridTotals() {
@@ -153,8 +169,6 @@ function updateDailyStats() {
     fetch('/api/daily_stats')
         .then(res => res.json())
         .then(data => {
-            document.getElementById('val-self-sufficiency').innerText = data.self_sufficiency_pct + "%";
-            document.getElementById('val-self-consumption').innerText = data.self_consumption_pct + "%";
             document.getElementById('val-today-pv').innerText = data.pv_kwh + " kWh";
             document.getElementById('val-today-load').innerText = data.load_kwh + " kWh";
             document.getElementById('val-today-grid-in').innerText = data.grid_in_kwh + " kWh";
