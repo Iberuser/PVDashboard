@@ -7,7 +7,10 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.min.css">
     <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.iife.min.js"></script>
     <link rel="stylesheet" href="static/style.css">
-    <script>window.WEATHER_LOCATION = {{ weather_location | tojson }};</script>
+    <script>
+        window.WEATHER_LOCATION = {{ weather_location | tojson }};
+        window.BATTERY_CAPACITY_KWH = {{ battery_capacity_kwh | tojson }};
+    </script>
     <script src="{{ url_for('static', filename='modules/uplotUtils.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/tabNavigation.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/sankey.js') }}"></script>
@@ -109,6 +112,7 @@
             </div>
 
             <div class="chart-card" id="weather-card">
+                <div id="weather-forecast-summary">PV Prognose: --</div>
                 <div id="chart-weather" class="chart-container"></div>
             </div>
         </div>

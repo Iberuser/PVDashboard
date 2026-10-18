@@ -135,7 +135,7 @@ h3 {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
+    gap: 2rem;
 }
 
 .kpi-row-title {
@@ -152,9 +152,19 @@ h3 {
 #weather-card {
     flex: 1;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+#weather-forecast-summary {
+    font-size: 0.9rem;
+    color: #ffd100;
+    white-space: pre-wrap;
 }
 
 #chart-weather {
+    flex: 1;
     min-height: 250px;
 }
 
@@ -492,6 +502,21 @@ h3 {
     .info-card-grid {
         grid-template-columns: repeat(2, 1fr);
         gap: 8px;
+    }
+
+    .kpi-row {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+        scrollbar-color: #334155 transparent;
+    }
+
+    .kpi-row > div {
+        flex-shrink: 0;
+    }
+
+    #chart-weather {
+        min-height: 400px;
     }
 
     .info-card-value {

@@ -2,6 +2,7 @@ const maxLivePoints = 60;
 let historyData = { times: [], pv: [], load: [], bat: [], meter: [] };
 let sankeyChart = null;
 let liveChart = null;
+let latestLiveSoc = null;
 
 
 function getRelativeTimes(count) {
@@ -100,6 +101,7 @@ function updateDashboard() {
             }
 
             const soc = data.battery_soc || 0;
+            if (data.connected) latestLiveSoc = soc;
             const pv = data.pv_input_power || 0;
             const load = data.load_combined_power || 0;
             const batPwr = data.battery_power || 0;

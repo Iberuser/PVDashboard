@@ -17,7 +17,7 @@ app = Flask(__name__, template_folder=template_dir)
 
 @app.route('/')
 def index():
-    return render_template('index.html', weather_location={'lat': WEATHER_LAT, 'lon': WEATHER_LON})
+    return render_template('index.html', weather_location={'lat': WEATHER_LAT, 'lon': WEATHER_LON}, battery_capacity_kwh=BATTERY_CAPACITY_KWH)
 
 @app.route('/api/live')
 def get_live_data():
@@ -191,16 +191,17 @@ def hourly_pv():
             rows = conn.execute("""
                 SELECT strftime('%Y-%m-%dT%H:00', timestamp) AS h,
                        ROUND(AVG(CASE WHEN pv_input_power > 0 THEN pv_input_power ELSE 0 END)),
-                       ROUND(AVG(battery_soc), 1)
+                       ROUND(AVG(battery_soc), 1),
+                       ROUND(AVG(CASE WHEN load_combined_power > 0 THEN load_combined_power ELSE 0 END))
                 FROM telemetry WHERE timestamp >= ?
                 GROUP BY h ORDER BY h
             """, (cutoff,)).fetchall()
         finally:
             conn.close()
-        return jsonify({'t': [r[0] for r in rows], 'pv': [r[1] for r in rows], 'soc': [r[2] for r in rows]})
+        return jsonify({'t': [r[0] for r in rows], 'pv': [r[1] for r in rows], 'soc': [r[2] for r in rows], 'load': [r[3] for r in rows]})
     except Exception as e:
         logger.error(f"Failed to fetch hourly pv: {e}")
-        return jsonify({'t': [], 'pv': [], 'soc': []})
+        return jsonify({'t': [], 'pv': [], 'soc': [], 'load': []})
 
 
 if __name__ == '__main__':

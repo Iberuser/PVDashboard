@@ -43,7 +43,18 @@ function createWeatherChart(containerId) {
             mm: { range: (u, min, max) => [0, Math.max(4, (max || 0) * 2)] },
         },
         axes: [
-            { ...axis },
+            { ...axis, size: 50, values: (u, vals) => {
+                const pad = n => String(n).padStart(2, '0');
+                let prevDay = null;
+                return vals.map(v => {
+                    const d = new Date(v * 1000);
+                    const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                    const day = d.toDateString();
+                    const newDay = day !== prevDay;
+                    prevDay = day;
+                    return newDay ? `${time}\n${pad(d.getDate())}.${pad(d.getMonth() + 1)}.` : time;
+                });
+            } },
             { ...axis, scale: 'W', size: 55, values: (u, vals) => vals.map(v => v + ' W') },
             { ...axis, scale: 'pct', side: 1, size: 45, grid: { show: false }, values: (u, vals) => vals.map(v => v + '%') },
         ],
@@ -51,27 +62,99 @@ function createWeatherChart(containerId) {
             { label: 'Zeit', value: '{DD}.{MM}. {HH}:{mm}' },
             { label: 'Niederschlag', scale: 'mm', stroke: '#3b82f6', fill: '#3b82f680', width: 1,
               paths: uPlot.paths.bars({ size: [0.8, 20] }), points: { show: false }, value: fmt('mm', 1) },
-            { label: 'Bewölkung', scale: 'pct', stroke: '#94a3b8', width: 1.5, dash: [4, 3], value: fmt('%') },
-            { label: 'Temperatur', scale: 'temp', stroke: '#f97316', width: 1.5, value: fmt('°C', 1) },
-            { label: 'PV', scale: 'W', stroke: '#ffd100', fill: '#ffd10022', width: 2, value: fmt('W') },
+            { label: 'Bewölkung', scale: 'pct', stroke: '#94a3b8', width: 1.5, dash: [4, 3], value: fmt('%'),
+              fill: (u) => {
+                  if (!u.bbox || !isFinite(u.bbox.top) || !isFinite(u.bbox.height)) return 'rgba(255, 255, 255, 0.08)';
+                  const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height);
+                  g.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
+                  g.addColorStop(0.8, 'rgba(255, 255, 255, 0)');
+                  return g;
+              } },
+            { label: 'Temperatur', scale: 'temp', stroke: '#f97316', width: 1.5, show: false, value: fmt('°C', 1) },
+            { label: 'PV', scale: 'W', stroke: '#ffd100', width: 2, value: fmt('W') },
+            { label: 'PV Prognose', scale: 'W', stroke: '#ffd100', width: 2, dash: [6, 4], value: fmt('W') },
             { label: 'Akku SoC', scale: 'pct', stroke: '#11dd00', width: 2, value: fmt('%') },
+            { label: 'SoC Prognose', scale: 'pct', stroke: '#11dd00', width: 2, dash: [6, 4], value: fmt('%') },
         ],
         hooks: { draw: [nowLine] },
     };
-    const chart = new uPlot(opts, [[], [], [], [], [], []], container);
+    const chart = new uPlot(opts, [[], [], [], [], [], [], [], []], container);
     fitToContainer(chart, container);
     return chart;
+}
+
+const FIT_DAYS = 30;
+const displayPastDays = () => window.matchMedia('(max-width: 768px)').matches ? 1 : 5;
+
+const LOAD_PROFILE_DAYS = 14;
+const BATTERY_MIN_SOC = 10;
+
+function buildLoadProfile(pvData, nowS) {
+    const sums = new Array(24).fill(0), counts = new Array(24).fill(0);
+    const cutoff = nowS - LOAD_PROFILE_DAYS * 86400;
+    (pvData.t || []).forEach((t, i) => {
+        const l = pvData.load ? pvData.load[i] : null;
+        if (l == null || new Date(t).getTime() / 1000 < cutoff) return;
+        const hour = Number(t.slice(11, 13));
+        sums[hour] += l;
+        counts[hour]++;
+    });
+    return sums.map((s, h) => counts[h] ? s / counts[h] : null);
+}
+
+function simulateSoc(times, xs, pvForecast, loadProfile, startSoc, nowS) {
+    const capWh = (window.BATTERY_CAPACITY_KWH || 0) * 1000;
+    const out = new Array(xs.length).fill(null);
+    const startIdx = xs.findIndex(x => x <= nowS && nowS < x + 3600);
+    if (capWh <= 0 || startIdx < 0 || startSoc == null) return out;
+
+    let soc = startSoc;
+    out[startIdx] = soc;
+    for (let i = startIdx; i < xs.length - 1; i++) {
+        const load = loadProfile[Number(times[i].slice(11, 13))];
+        if (pvForecast[i] == null || load == null) break;
+        const frac = i === startIdx ? (xs[i] + 3600 - nowS) / 3600 : 1;
+        soc += (pvForecast[i] - load) * frac / capWh * 100;
+        soc = Math.min(100, Math.max(BATTERY_MIN_SOC, soc));
+        out[i + 1] = Math.round(soc * 10) / 10;
+    }
+    return out;
+}
+
+function fitPvFactor(pv, rad) {
+    let sumPv = 0, sumRad = 0;
+    pv.forEach((p, i) => {
+        if (p != null && rad[i] != null && rad[i] > 20) { sumPv += p; sumRad += rad[i]; }
+    });
+    return sumRad > 0 ? sumPv / sumRad : null;
+}
+
+function renderForecastSummary(times, xs, forecast, k) {
+    const el = document.getElementById('weather-forecast-summary');
+    if (!el) return;
+    if (k == null) { el.innerText = 'PV Prognose: keine Daten'; return; }
+    const days = new Map();
+    forecast.forEach((w, i) => {
+        if (w == null) return;
+        const day = times[i].slice(0, 10);
+        days.set(day, (days.get(day) || 0) + w);
+    });
+    const parts = [...days].map(([day, wh]) => {
+        const label = new Date(day + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' });
+        return `${label}: ${(wh / 1000).toFixed(1)} kWh`;
+    });
+    el.innerText = 'PV Prognose  ' + parts.join('  |  ');
 }
 
 async function updateWeatherChart() {
     const { lat, lon } = getWeatherLocation();
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
-        + '&hourly=temperature_2m,cloud_cover,precipitation&models=dwd_icon_seamless'
-        + '&timezone=Europe%2FBerlin&past_days=5&forecast_days=3';
+        + '&hourly=temperature_2m,cloud_cover,precipitation,shortwave_radiation&models=dwd_icon_seamless'
+        + `&timezone=Europe%2FBerlin&past_days=${FIT_DAYS}&forecast_days=3`;
     try {
         const [weather, pvData] = await Promise.all([
             fetch(url).then(r => r.json()),
-            fetch('/api/data/hourly_pv?days=5').then(r => r.json()),
+            fetch(`/api/data/hourly_pv?days=${FIT_DAYS}`).then(r => r.json()),
         ]);
         const h = weather.hourly;
         if (!h || !h.time) return;
@@ -79,13 +162,31 @@ async function updateWeatherChart() {
         const pvMap = new Map(), socMap = new Map();
         (pvData.t || []).forEach((t, i) => { pvMap.set(t, pvData.pv[i]); socMap.set(t, pvData.soc[i]); });
 
+        const xs = h.time.map(t => new Date(t).getTime() / 1000);
+        const pv = h.time.map(t => pvMap.has(t) ? pvMap.get(t) : null);
+        // Open-Meteo radiation is the mean of the preceding hour, PV "HH:00" is the mean of the following hour
+        const rad = h.time.map((t, i) => h.shortwave_radiation[i + 1] ?? null);
+
+        const k = fitPvFactor(pv, rad);
+        const nowS = Date.now() / 1000;
+        const forecast = xs.map((x, i) => (k != null && x + 3600 > nowS && rad[i] != null) ? Math.round(k * rad[i]) : null);
+        renderForecastSummary(h.time, xs, forecast, k);
+
+        const lastSoc = (pvData.soc || []).filter(v => v != null).slice(-1)[0];
+        const startSoc = (typeof latestLiveSoc === 'number') ? latestLiveSoc : lastSoc;
+        const socForecast = simulateSoc(h.time, xs, forecast, buildLoadProfile(pvData, nowS), startSoc, nowS);
+
+        const start = xs.findIndex(x => x >= nowS - displayPastDays() * 86400);
+        const cut = arr => arr.slice(Math.max(0, start));
         weatherChart.setData([
-            h.time.map(t => new Date(t).getTime() / 1000),
-            h.precipitation,
-            h.cloud_cover,
-            h.temperature_2m,
-            h.time.map(t => pvMap.has(t) ? pvMap.get(t) : null),
-            h.time.map(t => socMap.has(t) ? socMap.get(t) : null),
+            cut(xs),
+            cut(h.precipitation),
+            cut(h.cloud_cover),
+            cut(h.temperature_2m),
+            cut(pv),
+            cut(forecast),
+            cut(h.time.map(t => socMap.has(t) ? socMap.get(t) : null)),
+            cut(socForecast),
         ]);
     } catch (err) {
         console.error('Fehler beim Abrufen der Wetterdaten:', err);
