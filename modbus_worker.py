@@ -53,6 +53,12 @@ def poll_modbus_loop():
                     
                     sensor_data = read_all_registers(client, REGISTERS, UNIT_ID)
                     
+                    failed = [k for k, v in sensor_data.items() if v is None]
+                    if failed:
+                        logger.warning(f"Skipping sample, failed reads: {', '.join(failed)}")
+                        time.sleep(POLL_INTERVAL)
+                        continue
+                    
                     latest_data = {
                         "timestamp": timestamp_short,
                         "connected": True,

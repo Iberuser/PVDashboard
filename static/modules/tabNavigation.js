@@ -20,6 +20,7 @@ function telemetryOpts(container, scatter) {
         width: container.clientWidth || 800,
         height: 300,
         cursor: { drag: { x: true, y: false }, points: { size: 6 } },
+        plugins: [touchZoomPlugin()],
         scales: {
             x: { time: true },
             W: { range: [-3100, 8300] },
@@ -68,6 +69,11 @@ function loadTelemetryChart() {
     modeBtn.textContent = 'Scatter';
     const rangeBtn = document.createElement('button');
     rangeBtn.textContent = 'Gesamt';
+    addRangePresets(toolbar, () => chart, [
+        { label: '3h', range: (lo, hi) => [hi - 3*3600, hi] },
+        { label: '15h', range: (lo, hi) => [hi - 15*3600, hi] },
+        { label: 'Reset', range: (lo, hi) => [lo, hi] }
+    ]);
     toolbar.append(rangeBtn, modeBtn);
 
     const build = keepZoom => {

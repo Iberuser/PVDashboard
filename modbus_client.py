@@ -72,5 +72,5 @@ def read_all_registers(client: ModbusTcpClient, registers: dict, unit_id: int) -
     data = {}
     for name, (address, scale, signed, size) in registers.items():
         value = read_modbus_value(client, address, scale, signed, size, unit_id)
-        data[name] = value if value is not None else 0
+        data[name] = value
     return data
