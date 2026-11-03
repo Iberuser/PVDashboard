@@ -26,7 +26,7 @@ def get_live_data():
 @app.route('/api/data/telemetry')
 def data_telemetry():
     days = None if request.args.get('range') == 'all' else 1
-    raw = charts.get_telemetry_data(days)
+    raw = charts.get_telemetry_data(days, request.args.get('last', type=int))
     # Gzip compress the response for Pi's slow connection
     raw_bytes = raw if isinstance(raw, bytes) else raw.encode('utf-8')
     compressed = gzip.compress(raw_bytes, compresslevel=6)

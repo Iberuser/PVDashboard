@@ -55,7 +55,7 @@ function createWeatherChart(containerId) {
                     return newDay ? `${time}\n${pad(d.getDate())}.${pad(d.getMonth() + 1)}.` : time;
                 });
             } },
-            { ...axis, scale: 'W', size: 55, values: (u, vals) => vals.map(v => v + ' W') },
+            { ...axis, scale: 'W', size: 45, values: (u, vals) => vals.map(v => +(v / 1000).toFixed(1) + ' kW') },
             { ...axis, scale: 'pct', side: 1, size: 45, grid: { show: false }, values: (u, vals) => vals.map(v => v + '%') },
         ],
         series: [

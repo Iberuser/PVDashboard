@@ -10,7 +10,7 @@ from config import DB_TELEMETRY, DB_HOURLY
 logger = logging.getLogger(__name__)
 
 
-def get_telemetry_data(days=1):
+def get_telemetry_data(days=1, last=None):
     """Returns raw telemetry data as column-oriented JSON arrays, limited to the last `days` days (None = all)."""
     if not os.path.exists(DB_TELEMETRY):
         logger.warning(f"Telemetry database not found: {DB_TELEMETRY}")
@@ -21,8 +21,13 @@ def get_telemetry_data(days=1):
         conn = sqlite3.connect(DB_TELEMETRY, timeout=5)
         cursor = conn.cursor()
         cutoff_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d") if days else ""
-        cursor.execute("SELECT timestamp, battery_soc, battery_power, meter_power, load_combined_power, pv_input_power FROM telemetry WHERE timestamp >= ? ORDER BY timestamp ASC", (cutoff_date,))
-        rows = cursor.fetchall()
+        cols = "timestamp, battery_soc, battery_power, meter_power, load_combined_power, pv_input_power"
+        if last:
+            cursor.execute(f"SELECT {cols} FROM telemetry ORDER BY timestamp DESC LIMIT ?", (last,))
+            rows = cursor.fetchall()[::-1]
+        else:
+            cursor.execute(f"SELECT {cols} FROM telemetry WHERE timestamp >= ? ORDER BY timestamp ASC", (cutoff_date,))
+            rows = cursor.fetchall()
 
         if not rows:
             return json.dumps({})

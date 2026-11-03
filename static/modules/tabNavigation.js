@@ -23,7 +23,7 @@ function telemetryOpts(container, scatter) {
         plugins: [touchZoomPlugin()],
         scales: {
             x: { time: true },
-            W: { range: [-3100, 8300] },
+            W: { auto: true, range: (u, min, max) => { const p = (max - min) * 0.03 || 100; return [min - p, max + p]; } },
             '%': { range: [0, 100] }
         },
         axes: [
@@ -43,7 +43,7 @@ function telemetryOpts(container, scatter) {
             { label: 'Zeit', value: '{DD}.{MM}.{YYYY} {HH}:{mm}:{ss}' },
             powerSeries('PV', '#ffd100'),
             powerSeries('Verbrauch', '#c94545'),
-            powerSeries('Akku', '#00aaff'),
+            { ...powerSeries('Akku', '#00aaff'), show: false },
             powerSeries('Netz', '#aa00ff'),
             {
                 label: 'Akku %', scale: '%', width: 1.5,

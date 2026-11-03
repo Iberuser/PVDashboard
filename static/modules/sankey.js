@@ -90,11 +90,13 @@ class SankeyChart {
         if (!(scale > 0)) return;
 
         ctx.font = font;
-        const labelSpace = 90;
-        const leftX = margin + labelSpace;
-        const rightX = this.w - margin - labelSpace - nodeWidth;
-        const left = this.layoutColumn(SANKEY_NODES.left, 'from', scale, leftX);
-        const right = this.layoutColumn(SANKEY_NODES.right, 'to', scale, rightX);
+        const left = this.layoutColumn(SANKEY_NODES.left, 'from', scale, 0);
+        const right = this.layoutColumn(SANKEY_NODES.right, 'to', scale, 0);
+        const labelWidth = nodes => Math.max(0, ...nodes.flatMap(n => [n.label, Math.round(n.value) + ' W'].map(t => ctx.measureText(t).width))) + labelGap;
+        const leftX = margin + labelWidth(left);
+        const rightX = this.w - margin - labelWidth(right) - nodeWidth;
+        left.forEach(n => n.x = leftX);
+        right.forEach(n => n.x = rightX);
         const byId = (arr, id) => arr.find(n => n.id === id);
 
         for (const link of this.links) {

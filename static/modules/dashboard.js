@@ -1,4 +1,4 @@
-const maxLivePoints = 60;
+const maxLivePoints = 90;
 let historyData = { times: [], pv: [], load: [], bat: [], meter: [] };
 let sankeyChart = null;
 let liveChart = null;
@@ -30,7 +30,7 @@ function createLiveChart(containerId) {
             { label: 'Zeit', value: (u, v) => v == null ? '--' : -v + 's' },
             series('PV', '#ffd100'),
             series('Verbrauch', '#c94545'),
-            series('Akku (positiv bei Ladend)', '#11dd00'),
+            { ...series('Akku (positiv bei Ladend)', '#11dd00'), show: false },
             series('Netz (positiv bei Einspeisung)', '#6c019e')
         ]
     };
@@ -49,8 +49,10 @@ function initializeDashboard() {
     liveChart = createLiveChart('chart-live-line');
 
     // Polling starten
-    setInterval(updateDashboard, 2000);
-    updateDashboard();
+    prefillLiveChart().finally(() => {
+        setInterval(updateDashboard, 2000);
+        updateDashboard();
+    });
     updateGridTotals();
     setInterval(updateGridTotals, 10000);
     updateDailyStats();
@@ -59,6 +61,22 @@ function initializeDashboard() {
     setInterval(updateTotalStats, 300000);
 
     initializeWeatherChart();
+}
+
+function prefillLiveChart() {
+    return fetch('/api/data/telemetry?last=' + (maxLivePoints - 1))
+        .then(res => res.json())
+        .then(data => {
+            if (!data || !data.t) return;
+            historyData = {
+                times: data.t,
+                pv: data.pv_input_power,
+                load: data.load_combined_power,
+                bat: data.battery_power,
+                meter: data.meter_power
+            };
+        })
+        .catch(err => console.error("Fehler beim Vorbefüllen des Live-Charts:", err));
 }
 
 function updateTotalStats() {
