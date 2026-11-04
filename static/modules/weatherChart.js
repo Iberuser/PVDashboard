@@ -14,6 +14,20 @@ function createWeatherChart(containerId) {
     const axis = UPLOT_AXIS;
     const fmt = (unit, digits = 0) => (u, v) => v == null ? '--' : v.toFixed(digits) + ' ' + unit;
 
+    const withForecast = (unit) => (u, v, sIdx, idx) => {
+        const val = v ?? (idx == null ? null : u.data[sIdx + 1][idx]);
+        return val == null ? '--' : val.toFixed(0) + ' ' + unit;
+    };
+    const MERGED = { 4: 5, 6: 7, 8: 9 };
+    const hideMergedLegend = (u) => {
+        const rows = u.root.querySelectorAll('.u-legend .u-series');
+        Object.values(MERGED).forEach(i => { if (rows[i]) rows[i].style.display = 'none'; });
+    };
+    const syncMerged = (u, sIdx) => {
+        const f = MERGED[sIdx];
+        if (f != null && u.series[f].show !== u.series[sIdx].show) u.setSeries(f, { show: u.series[sIdx].show });
+    };
+
     const nowLine = (u) => {
         const now = Date.now() / 1000;
         const [min, max] = [u.scales.x.min, u.scales.x.max];
@@ -34,7 +48,8 @@ function createWeatherChart(containerId) {
     const opts = {
         width: container.clientWidth || 600,
         height: 250,
-        cursor: { drag: { x: false, y: false } },
+        cursor: { drag: { x: true, y: false } },
+        plugins: [touchZoomPlugin()],
         scales: {
             x: { time: true },
             W: { range: (u, min, max) => [0, Math.max(1000, max || 0)] },
@@ -55,7 +70,7 @@ function createWeatherChart(containerId) {
                     return newDay ? `${time}\n${pad(d.getDate())}.${pad(d.getMonth() + 1)}.` : time;
                 });
             } },
-            { ...axis, scale: 'W', size: 45, values: (u, vals) => vals.map(v => +(v / 1000).toFixed(1) + ' kW') },
+            { ...axis, scale: 'W', size: 55, values: (u, vals) => vals.map(v => +(v / 1000).toFixed(1) + ' kW') },
             { ...axis, scale: 'pct', side: 1, size: 45, grid: { show: false }, values: (u, vals) => vals.map(v => v + '%') },
         ],
         series: [
@@ -71,23 +86,27 @@ function createWeatherChart(containerId) {
                   return g;
               } },
             { label: 'Temperatur', scale: 'temp', stroke: '#f97316', width: 1.5, show: false, value: fmt('°C', 1) },
-            { label: 'PV', scale: 'W', stroke: '#ffd100', width: 2, value: fmt('W') },
-            { label: 'PV Prognose', scale: 'W', stroke: '#ffd100', width: 2, dash: [6, 4], value: fmt('W') },
-            { label: 'Akku SoC', scale: 'pct', stroke: '#11dd00', width: 2, value: fmt('%') },
-            { label: 'SoC Prognose', scale: 'pct', stroke: '#11dd00', width: 2, dash: [6, 4], value: fmt('%') },
+            { label: 'PV', scale: 'W', stroke: '#ffd100', width: 2, value: withForecast('W') },
+            { label: 'PV-Prognose', scale: 'W', stroke: '#ffd100', width: 2, dash: [6, 4], value: fmt('W') },
+            { label: 'Verbrauch', scale: 'W', stroke: '#de5353', width: 2, show: false, value: withForecast('W') },
+            { label: 'Verbrauch-Prognose', scale: 'W', stroke: '#de5353', width: 2, dash: [6, 4], show: false, value: fmt('W') },
+            { label: 'Akkustand', scale: 'pct', stroke: '#11dd00', width: 2, value: withForecast('%') },
+            { label: 'Akku-Prognose', scale: 'pct', stroke: '#11dd00', width: 2, dash: [6, 4], value: fmt('%') },
         ],
-        hooks: { draw: [nowLine] },
+        hooks: { draw: [nowLine], init: [hideMergedLegend], setSeries: [syncMerged] },
     };
-    const chart = new uPlot(opts, [[], [], [], [], [], [], [], []], container);
+    const chart = new uPlot(opts, [[], [], [], [], [], [], [], [], [], []], container);
     fitToContainer(chart, container);
     return chart;
 }
 
-const FIT_DAYS = 30;
+const FIT_DAYS = 7; // used for pv-production calibration
 const displayPastDays = () => window.matchMedia('(max-width: 768px)').matches ? 1 : 5;
 
-const LOAD_PROFILE_DAYS = 14;
-const BATTERY_MIN_SOC = 10;
+const LOAD_PROFILE_DAYS = 7;
+const CHARGE_LIMITS = [[90, 1600], [80, 3000], [0, 5000]];
+const DISCHARGE_LIMITS = [[20, 5000], [10, 1500], [0, 0]];
+const powerLimit = (limits, soc) => limits.find(([minSoc]) => soc >= minSoc)[1];
 
 function buildLoadProfile(pvData, nowS) {
     const sums = new Array(24).fill(0), counts = new Array(24).fill(0);
@@ -114,8 +133,15 @@ function simulateSoc(times, xs, pvForecast, loadProfile, startSoc, nowS) {
         const load = loadProfile[Number(times[i].slice(11, 13))];
         if (pvForecast[i] == null || load == null) break;
         const frac = i === startIdx ? (xs[i] + 3600 - nowS) / 3600 : 1;
-        soc += (pvForecast[i] - load) * frac / capWh * 100;
-        soc = Math.min(100, Math.max(BATTERY_MIN_SOC, soc));
+        const net = pvForecast[i] - load;
+        const SUBSTEPS = 12;
+        for (let s = 0; s < SUBSTEPS; s++) {
+            const power = net > 0
+                ? Math.min(net, powerLimit(CHARGE_LIMITS, soc))
+                : -Math.min(-net, powerLimit(DISCHARGE_LIMITS, soc));
+            soc += power * frac / SUBSTEPS / capWh * 100;
+            soc = Math.min(100, Math.max(0, soc));
+        }
         out[i + 1] = Math.round(soc * 10) / 10;
     }
     return out;
@@ -159,8 +185,12 @@ async function updateWeatherChart() {
         const h = weather.hourly;
         if (!h || !h.time) return;
 
-        const pvMap = new Map(), socMap = new Map();
-        (pvData.t || []).forEach((t, i) => { pvMap.set(t, pvData.pv[i]); socMap.set(t, pvData.soc[i]); });
+        const pvMap = new Map(), socMap = new Map(), loadMap = new Map();
+        (pvData.t || []).forEach((t, i) => {
+            pvMap.set(t, pvData.pv[i]);
+            socMap.set(t, pvData.soc[i]);
+            loadMap.set(t, pvData.load ? pvData.load[i] : null);
+        });
 
         const xs = h.time.map(t => new Date(t).getTime() / 1000);
         const pv = h.time.map(t => pvMap.has(t) ? pvMap.get(t) : null);
@@ -174,7 +204,12 @@ async function updateWeatherChart() {
 
         const lastSoc = (pvData.soc || []).filter(v => v != null).slice(-1)[0];
         const startSoc = (typeof latestLiveSoc === 'number') ? latestLiveSoc : lastSoc;
-        const socForecast = simulateSoc(h.time, xs, forecast, buildLoadProfile(pvData, nowS), startSoc, nowS);
+        const loadProfile = buildLoadProfile(pvData, nowS);
+        const socForecast = simulateSoc(h.time, xs, forecast, loadProfile, startSoc, nowS);
+        const loadForecast = xs.map((x, i) => {
+            const l = loadProfile[Number(h.time[i].slice(11, 13))];
+            return (x + 3600 > nowS && l != null) ? Math.round(l) : null;
+        });
 
         const start = xs.findIndex(x => x >= nowS - displayPastDays() * 86400);
         const cut = arr => arr.slice(Math.max(0, start));
@@ -185,6 +220,8 @@ async function updateWeatherChart() {
             cut(h.temperature_2m),
             cut(pv),
             cut(forecast),
+            cut(h.time.map(t => loadMap.has(t) ? loadMap.get(t) : null)),
+            cut(loadForecast),
             cut(h.time.map(t => socMap.has(t) ? socMap.get(t) : null)),
             cut(socForecast),
         ]);
