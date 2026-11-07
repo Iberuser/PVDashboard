@@ -32,6 +32,9 @@ def read_modbus_value(client: ModbusTcpClient, address: int, scale: float, signe
             logger.warning(f"Error reading register {address}: {response}")
             return None
         
+        if len(response.registers) < count:
+            raise ConnectionError(f"short response ({len(response.registers)}/{count} registers), connection out of sync")
+        
         if size == 16:
             raw_value = response.registers[0]
             if signed and raw_value > 32767:
@@ -69,8 +72,10 @@ def read_all_registers(client: ModbusTcpClient, registers: dict, unit_id: int) -
     Returns:
         Dictionary with register names as keys and values
     """
-    data = {}
+    data = dict.fromkeys(registers)
     for name, (address, scale, signed, size) in registers.items():
         value = read_modbus_value(client, address, scale, signed, size, unit_id)
+        if value is None:
+            break
         data[name] = value
     return data

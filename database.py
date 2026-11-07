@@ -100,7 +100,9 @@ def aggregate_old_telemetry(db_path: str, keep_recent_hours: int = 24):
     Aggregates telemetry rows older than keep_recent_hours to 1-minute averages.
     Replaces the fine-grained rows with one averaged row per minute.
     """
-    cutoff = (datetime.now() - timedelta(hours=keep_recent_hours)).strftime("%Y-%m-%d %H:%M:%S")
+    now = datetime.now()
+    cutoff = (now - timedelta(hours=keep_recent_hours)).strftime("%Y-%m-%d %H:%M:%S")
+    lower = (now - timedelta(hours=keep_recent_hours * 2)).strftime("%Y-%m-%d %H:%M:%S")
     conn = None
     try:
         conn = sqlite3.connect(db_path, timeout=10)
@@ -120,18 +122,18 @@ def aggregate_old_telemetry(db_path: str, keep_recent_hours: int = 24):
         agg_query = f"""
             SELECT {minute_expr} AS timestamp, {avg_cols}
             FROM telemetry
-            WHERE timestamp < ?
+            WHERE timestamp >= ? AND timestamp < ?
             GROUP BY {minute_expr}
         """
 
-        cursor.execute(agg_query, (cutoff,))
+        cursor.execute(agg_query, (lower, cutoff))
         aggregated = cursor.fetchall()
 
         if not aggregated:
             return
 
         # Delete old fine-grained rows
-        cursor.execute("DELETE FROM telemetry WHERE timestamp < ?", (cutoff,))
+        cursor.execute("DELETE FROM telemetry WHERE timestamp >= ? AND timestamp < ?", (lower, cutoff))
 
         # Insert aggregated rows
         placeholders = ", ".join(["?"] * (len(columns) + 1))
@@ -142,7 +144,6 @@ def aggregate_old_telemetry(db_path: str, keep_recent_hours: int = 24):
         )
 
         conn.commit()
-        conn.execute("VACUUM")
         logger.info(f"Aggregation complete: {len(aggregated)} minute-rows replace old data (cutoff: {cutoff})")
     except Exception as e:
         logger.error(f"Failed to aggregate telemetry in '{db_path}': {e}")

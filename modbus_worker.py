@@ -1,7 +1,8 @@
 import os
-import shutil
+import glob
 import time
 import logging
+from collections import deque
 from datetime import datetime, timedelta
 from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ModbusException
@@ -14,14 +15,23 @@ from database import save_telemetry, aggregate_old_telemetry
 
 logger = logging.getLogger(__name__)
 
+SNAPSHOT_LINES = 200
+SNAPSHOT_KEEP = 20
+MAX_FAILED_SAMPLES = 5
+
 
 def snapshot_log(reason: str):
-    """Copy the current log file to a timestamped backup for post-mortem analysis."""
+    """Save the tail of the current log file to a timestamped backup for post-mortem analysis."""
     try:
         if os.path.exists(LOG_FILE):
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             dest = f"{LOG_FILE}.{ts}.{reason}"
-            shutil.copy2(LOG_FILE, dest)
+            with open(LOG_FILE, "r", encoding="utf-8", errors="replace") as src:
+                tail = deque(src, maxlen=SNAPSHOT_LINES)
+            with open(dest, "w", encoding="utf-8") as out:
+                out.writelines(tail)
+            for old in sorted(glob.glob(f"{LOG_FILE}.*_*.*"))[:-SNAPSHOT_KEEP]:
+                os.remove(old)
             logger.info(f"Log snapshot saved to {dest}")
     except Exception as e:
         logger.error(f"Failed to snapshot log: {e}")
@@ -43,9 +53,10 @@ def poll_modbus_loop():
     logger.info(f"Starting Modbus polling loop for {INVERTER_IP}:{PORT}")
     
     while True:
-        client = ModbusTcpClient(INVERTER_IP, port=PORT, timeout=2)
+        client = ModbusTcpClient(INVERTER_IP, port=PORT, timeout=2, retries=1)
         if client.connect():
             logger.info("Successfully connected to inverter")
+            failed_samples = 0
             while True:
                 try:
                     timestamp_full = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -56,8 +67,15 @@ def poll_modbus_loop():
                     failed = [k for k, v in sensor_data.items() if v is None]
                     if failed:
                         logger.warning(f"Skipping sample, failed reads: {', '.join(failed)}")
+                        failed_samples += 1
+                        if failed_samples >= MAX_FAILED_SAMPLES:
+                            logger.warning(f"{failed_samples} consecutive failed samples, reconnecting")
+                            snapshot_log("failed_samples")
+                            latest_data["connected"] = False
+                            break
                         time.sleep(POLL_INTERVAL)
                         continue
+                    failed_samples = 0
                     
                     latest_data = {
                         "timestamp": timestamp_short,
@@ -115,17 +133,19 @@ def poll_hourly_loop():
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 
                 sensor_data = read_all_registers(client, HOURLY_REGISTERS, UNIT_ID)
-                
-                # Scale to integer (multiply by 10) to preserve one decimal as integer
-                scaled_data = {}
-                for name, value in sensor_data.items():
-                    scaled_data[name] = int(value) if value is not None else 0
-                
-                db_data = {"timestamp": timestamp, **scaled_data}
-                save_telemetry(DB_HOURLY, db_data)
-                
-                logger.info(f"Hourly snapshot saved: {', '.join(f'{k}={v/10:.1f} kWh' for k, v in scaled_data.items())}")
                 client.close()
+                
+                failed = [k for k, v in sensor_data.items() if v is None]
+                if failed:
+                    logger.warning(f"Hourly snapshot skipped, failed reads: {', '.join(failed)}")
+                else:
+                    # Scale to integer (multiply by 10) to preserve one decimal as integer
+                    scaled_data = {name: int(value) for name, value in sensor_data.items()}
+                    
+                    db_data = {"timestamp": timestamp, **scaled_data}
+                    save_telemetry(DB_HOURLY, db_data)
+                    
+                    logger.info(f"Hourly snapshot saved: {', '.join(f'{k}={v/10:.1f} kWh' for k, v in scaled_data.items())}")
             else:
                 logger.warning("Hourly collection: failed to connect to inverter")
         except Exception as e:
