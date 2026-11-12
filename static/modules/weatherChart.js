@@ -125,6 +125,7 @@ function buildLoadProfile(pvData, nowS) {
 
 function simulateSoc(times, xs, pvForecast, loadProfile, startSoc, nowS) {
     const capWh = (window.BATTERY_CAPACITY_KWH || 0) * 1000;
+    const eta = Math.sqrt(window.BATTERY_ROUNDTRIP_EFFICIENCY || 1);
     const out = new Array(xs.length).fill(null);
     const startIdx = xs.findIndex(x => x <= nowS && nowS < x + 3600);
     if (capWh <= 0 || startIdx < 0 || startSoc == null) return out;
@@ -141,7 +142,7 @@ function simulateSoc(times, xs, pvForecast, loadProfile, startSoc, nowS) {
             const power = net > 0
                 ? Math.min(net, powerLimit(CHARGE_LIMITS, soc))
                 : -Math.min(-net, powerLimit(DISCHARGE_LIMITS, soc));
-            soc += power * frac / SUBSTEPS / capWh * 100;
+            soc += (power > 0 ? power * eta : power / eta) * frac / SUBSTEPS / capWh * 100;
             soc = Math.min(100, Math.max(0, soc));
         }
         out[i + 1] = Math.round(soc * 10) / 10;
@@ -155,6 +156,40 @@ function fitPvFactor(pv, rad) {
         if (p != null && rad[i] != null && rad[i] > 20) { sumPv += p; sumRad += rad[i]; }
     });
     return sumRad > 0 ? sumPv / sumRad : null;
+}
+
+const K_PRIOR_RAD = 500; // W/m² of radiation the global k counts as, pulls sparse hours toward k
+
+// Per hour-of-day factor; captures horizon shading and orientation, blended toward the global k
+function fitHourlyPvFactors(times, pv, rad, k) {
+    if (k == null) return null;
+    const sumPv = new Array(24).fill(0), sumRad = new Array(24).fill(0);
+    pv.forEach((p, i) => {
+        if (p == null || rad[i] == null || rad[i] <= 0) return;
+        const hour = Number(times[i].slice(11, 13));
+        sumPv[hour] += p;
+        sumRad[hour] += rad[i];
+    });
+    return sumPv.map((s, h) => (s + K_PRIOR_RAD * k) / (sumRad[h] + K_PRIOR_RAD));
+}
+
+const NOWCAST_TAU_S = 2 * 3600;
+const NOWCAST_MIN_PEAK_FRAC = 0.25;
+const NOWCAST_RATIO_RANGE = [0.3, 1.5];
+
+// Scale upcoming hours by actual/forecast of the current hour, decaying back to 1
+function applyNowcast(times, xs, forecast, livePv, nowS) {
+    const idx = xs.findIndex(x => x <= nowS && nowS < x + 3600);
+    if (idx < 0 || livePv == null || !forecast[idx]) return forecast;
+    const day = times[idx].slice(0, 10);
+    const peak = Math.max(0, ...forecast.filter((f, i) => f != null && times[i].startsWith(day)));
+    if (forecast[idx] < NOWCAST_MIN_PEAK_FRAC * peak) return forecast;
+    const r = Math.min(NOWCAST_RATIO_RANGE[1], Math.max(NOWCAST_RATIO_RANGE[0], livePv / forecast[idx]));
+    return forecast.map((f, i) => {
+        if (f == null || i < idx) return f;
+        const dt = Math.max(0, xs[i] + 1800 - nowS);
+        return Math.round(f * (1 + (r - 1) * Math.exp(-dt / NOWCAST_TAU_S)));
+    });
 }
 
 function renderForecastSummary(times, xs, forecast, k) {
@@ -201,7 +236,9 @@ async function updateWeatherChart() {
 
         const k = fitPvFactor(pv, rad);
         const nowS = Date.now() / 1000;
-        const forecast = xs.map((x, i) => (k != null && x + 3600 > nowS && rad[i] != null) ? Math.round(k * rad[i]) : null);
+        const kHour = fitHourlyPvFactors(h.time, pv, rad, k);
+        const baseForecast = xs.map((x, i) => (kHour && x + 3600 > nowS && rad[i] != null) ? Math.round(kHour[Number(h.time[i].slice(11, 13))] * rad[i]) : null);
+        const forecast = applyNowcast(h.time, xs, baseForecast, typeof smoothedLivePv === 'number' ? smoothedLivePv : null, nowS);
         renderForecastSummary(h.time, xs, forecast, k);
 
         const lastSoc = (pvData.soc || []).filter(v => v != null).slice(-1)[0];

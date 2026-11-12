@@ -3,7 +3,7 @@ import gzip
 import logging
 import threading
 from flask import Flask, jsonify, render_template, request, make_response
-from config import BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET, BATTERY_CAPACITY_KWH, WEATHER_LAT, WEATHER_LON, FLASK_PORT, setup_logging
+from config import BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET, BATTERY_CAPACITY_KWH, BATTERY_ROUNDTRIP_EFFICIENCY, WEATHER_LAT, WEATHER_LON, FLASK_PORT, setup_logging
 from database import init_telemetry_database, init_hourly_database
 import modbus_worker
 import charts
@@ -17,7 +17,7 @@ app = Flask(__name__, template_folder=template_dir)
 
 @app.route('/')
 def index():
-    return render_template('index.html', weather_location={'lat': WEATHER_LAT, 'lon': WEATHER_LON}, battery_capacity_kwh=BATTERY_CAPACITY_KWH)
+    return render_template('index.html', weather_location={'lat': WEATHER_LAT, 'lon': WEATHER_LON}, battery_capacity_kwh=BATTERY_CAPACITY_KWH, battery_roundtrip_efficiency=BATTERY_ROUNDTRIP_EFFICIENCY)
 
 @app.route('/api/live')
 def get_live_data():

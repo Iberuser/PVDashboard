@@ -3,6 +3,8 @@ let historyData = { times: [], pv: [], load: [], bat: [], meter: [] };
 let sankeyChart = null;
 let liveChart = null;
 let latestLiveSoc = null;
+let smoothedLivePv = null, smoothedLivePvTs = 0;
+const LIVE_PV_TAU_S = 600;
 
 
 function getRelativeTimes(count) {
@@ -121,6 +123,12 @@ function updateDashboard() {
             const soc = data.battery_soc || 0;
             if (data.connected) latestLiveSoc = soc;
             const pv = data.pv_input_power || 0;
+            if (data.connected) {
+                const nowMs = Date.now();
+                const a = smoothedLivePv == null ? 1 : 1 - Math.exp(-(nowMs - smoothedLivePvTs) / 1000 / LIVE_PV_TAU_S);
+                smoothedLivePv = smoothedLivePv == null ? pv : smoothedLivePv + a * (pv - smoothedLivePv);
+                smoothedLivePvTs = nowMs;
+            }
             const load = data.load_combined_power || 0;
             const batPwr = data.battery_power || 0;
             const meter = data.meter_power || 0;
