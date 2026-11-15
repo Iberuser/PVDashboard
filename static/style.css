@@ -158,7 +158,6 @@ h3 {
 }
 
 #weather-forecast-summary {
-    font-size: 0.9rem;
     color: #ffd100;
     white-space: pre-wrap;
 }
@@ -338,6 +337,10 @@ h3 {
     gap: 16px;
 }
 
+#metrics-card > div {
+    min-width: 25%;
+}
+
 .kpi-value {
     font-size: 1.7rem;
     font-weight: bold;
@@ -401,6 +404,61 @@ h3 {
 .u-legend {
     color: #cbd5e1;
     font-size: 14px;
+}
+
+.u-legend tbody {
+    display: grid;
+    grid-template-columns: max-content max-content;
+    justify-content: space-between;
+    max-width: 400px;
+    padding: 0 12px;
+    margin: 0 auto;
+}
+
+.u-legend tr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0;
+}
+
+.u-legend th {
+    text-align: left;
+    padding-right: 6px;
+}
+
+.u-legend td {
+    text-align: right;
+    min-width: 4.5rem;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.u-legend tr:nth-child(1) { order: 0; grid-column: 1 / -1; justify-content: center; }
+.u-legend tr:nth-child(1) th { flex: 0 0 auto; display: none; }
+.u-legend tr:nth-child(1) td { font-weight: bold; }
+
+#chart-weather .u-legend tr:nth-child(5) { order: 1; }
+#chart-weather .u-legend tr:nth-child(2) { order: 2; }
+#chart-weather .u-legend tr:nth-child(9) { order: 3; }
+#chart-weather .u-legend tr:nth-child(3) { order: 4; }
+#chart-weather .u-legend tr:nth-child(7) { order: 5; }
+#chart-weather .u-legend tr:nth-child(4) { order: 6; }
+
+@media (min-width: 769px) {
+    .u-legend tbody {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0 24px;
+        max-width: none;
+    }
+    .u-legend tr:nth-child(1) td { min-width: 9em; }
+    #chart-weather .u-legend tbody { flex-wrap: nowrap; }
+    #chart-weather .u-legend tr:nth-child(9) { order: 2; }
+    #chart-weather .u-legend tr:nth-child(7) { order: 3; }
+    #chart-weather .u-legend tr:nth-child(2) { order: 4; }
+    #chart-weather .u-legend tr:nth-child(3) { order: 5; }
 }
 
 .chart-toolbar {
@@ -521,12 +579,16 @@ h3 {
         min-height: 400px;
     }
 
+    .chart-box {
+        height: calc(100dvh - 4.5rem);
+    }
+
     .info-card-value {
         font-size: 1.3rem;
     }
 
     #right .chart-container {
-        min-height: 350px;
+        min-height: 245px;
     }
 
     #realtime-chart .chart-container {
@@ -542,8 +604,13 @@ h3 {
     }
 
     /* Adjust earnings card for mobile */
+    #left {
+        display: contents;
+    }
+
     #earnings {
         height: fit-content;
+        order: 99;
     }
 
     #earnings > div {

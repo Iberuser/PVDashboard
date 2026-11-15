@@ -1,5 +1,20 @@
 const UPLOT_AXIS = { stroke: '#a6a9b0', grid: { stroke: '#283046', width: 1 }, ticks: { stroke: '#283046' }, font: '12px sans-serif' };
 
+const labeledAxis = (label, extra = {}) => ({ ...UPLOT_AXIS, label, labelFont: '12px sans-serif', labelSize: 16, labelGap: 0, gap: 3, size: 45, ...extra });
+
+const legendTime = (u, v) => {
+    if (v == null) return '--';
+    const d = new Date(v * 1000);
+    const pad = n => String(n).padStart(2, '0');
+    const wd = d.toLocaleDateString('de-DE', { weekday: 'short' });
+    return `${wd} ${pad(d.getDate())}.${pad(d.getMonth() + 1)}. ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+function hideLegendRows(u, indices) {
+    const rows = u.root.querySelectorAll('.u-legend .u-series');
+    indices.forEach(i => { if (rows[i]) rows[i].style.display = 'none'; });
+}
+
 function fitToContainer(chart, container) {
     container.style.position = 'relative';
     chart.root.style.position = 'absolute';

@@ -36,15 +36,15 @@ function telemetryOpts(container, scatter) {
                     [1, '{HH}:{mm}:{ss}', '\n{DD}.{MM}', null, '\n{DD}.{MM} {HH}:{mm}', null, '\n{HH}:{mm}', null, 1]
                 ]
             },
-            { ...UPLOT_AXIS, scale: 'W', label: 'Watt', labelFont: '12px sans-serif', size: 60 },
-            { ...UPLOT_AXIS, scale: '%', label: 'Akku %', labelFont: '12px sans-serif', side: 1, grid: { show: false }, size: 50 }
+            labeledAxis('Watt', { scale: 'W' }),
+            labeledAxis('Akku %', { scale: '%', side: 1, grid: { show: false }, size: 35 })
         ],
         series: [
-            { label: 'Zeit', value: '{DD}.{MM}.{YYYY} {HH}:{mm}:{ss}' },
+            { label: 'Zeit', value: legendTime },
             powerSeries('PV', '#ffd100'),
             powerSeries('Verbrauch', '#c94545'),
-            { ...powerSeries('Akku', '#00aaff'), show: false },
-            powerSeries('Netz', '#aa00ff'),
+            { ...powerSeries('Akku', '#00aaff'), show: false, value: (u, v) => v == null ? '--' : v + ' W' + (v > 0 ? ' (entlädt)' : v < 0 ? ' (lädt)' : '') },
+            { ...powerSeries('Netz', '#aa00ff'), value: (u, v) => v == null ? '--' : v + ' W' + (v > 0 ? ' (speist ein)' : v < 0 ? ' (bezieht)' : '') },
             {
                 label: 'Akku %', scale: '%', width: 1.5,
                 stroke: u => socGradient(u, 1),
@@ -134,11 +134,11 @@ function loadTelemetryChart() {
 const hourlyColumnDefs = {
     pv_total_power:                { name: 'PV',              color: '#ffd100', group: 'main' },
     total_charging_capacity:       { name: 'Akku-Ladung',     color: '#11dd00', group: 'main' },
-    total_discharge_power:         { name: 'Akku-Entladung',  color: '#00942c', group: 'main' },
+    total_discharge_power:         { name: 'Akku-Entlad.',  color: '#00942c', group: 'main' },
     total_power_of_feeder_network: { name: 'Einspeisung',     color: '#aa00ff', group: 'main' },
     total_power_taken:             { name: 'Netzbezug',       color: '#6c019e', group: 'main' },
     total_power_output:            { name: 'Gesamtleistung',  color: '#c502ab', group: 'second' },
-    total_power_enter:             { name: 'Systemverbrauch', color: '#0589f5', group: 'main' },
+    total_power_enter:             { name: 'Systemverbr.', color: '#0589f5', group: 'main' },
     total_power_load:              { name: 'Verbrauch',       color: '#c94545', group: 'main' },
 };
 
@@ -216,8 +216,8 @@ function loadHourlyChart() {
                     y: { range: [minNeg * 1.05, maxPos * 1.05] }
                 },
                 axes: [
-                    { ...UPLOT_AXIS, splits: () => xs, values: (u, vals) => vals.map(v => data.hours[v] ?? '') },
-                    { ...UPLOT_AXIS, label: 'kWh', labelFont: '12px sans-serif', size: 60 }
+                    { ...UPLOT_AXIS, splits: () => xs, rotate: -90, size: 30, values: (u, vals) => vals.map(v => data.hours[v]?.slice(0, 2) ?? '') },
+                    labeledAxis('kWh')
                 ],
                 series: [
                     { label: 'Stunde', value: (u, v) => v == null ? '--' : data.hours[v] },

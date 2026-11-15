@@ -3,7 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FoxESS PV Dashboard</title>
+    <title>PV Dashboard</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icon.svg') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon.svg') }}">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.min.css">
     <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.iife.min.js"></script>
     <link rel="stylesheet" href="static/style.css">
@@ -38,7 +40,7 @@
                     <div class="kpi-value" id="val-load">-- W</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Netz</div>
+                    <div class="kpi-title" id="title-meter">Netz</div>
                     <div class="kpi-value" id="val-meter">-- W</div>
                 </div>
             </div>
@@ -112,7 +114,10 @@
             </div>
 
             <div class="chart-card" id="weather-card">
-                <div id="weather-forecast-summary">PV Prognose: --</div>
+                <div style="font-size: 0.9rem; display: flex; align-items: center; justify-content: space-between;">
+                    <span class="kpi-title">Prognose:</span>
+                    <span id="weather-forecast-summary">--</span>
+                </div>
                 <div id="chart-weather" class="chart-container"></div>
             </div>
         </div>

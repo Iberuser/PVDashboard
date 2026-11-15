@@ -19,10 +19,7 @@ function createWeatherChart(containerId) {
         return val == null ? '--' : val.toFixed(0) + ' ' + unit;
     };
     const MERGED = { 4: 5, 6: 7, 8: 9 };
-    const hideMergedLegend = (u) => {
-        const rows = u.root.querySelectorAll('.u-legend .u-series');
-        Object.values(MERGED).forEach(i => { if (rows[i]) rows[i].style.display = 'none'; });
-    };
+    const hideMergedLegend = (u) => hideLegendRows(u, Object.values(MERGED));
     const syncMerged = (u, sIdx) => {
         const f = MERGED[sIdx];
         if (f != null && u.series[f].show !== u.series[sIdx].show) u.setSeries(f, { show: u.series[sIdx].show });
@@ -74,10 +71,15 @@ function createWeatherChart(containerId) {
             { ...axis, scale: 'pct', side: 1, size: 45, grid: { show: false }, values: (u, vals) => vals.map(v => v + '%') },
         ],
         series: [
-            { label: 'Zeit', value: '{DD}.{MM}. {HH}:{mm}' },
-            { label: 'Niederschlag', scale: 'mm', stroke: '#3b82f6', fill: '#3b82f680', width: 1,
+            { label: 'Zeit', value: (u, v) => {
+                if (v == null) return '--';
+                const d = new Date(v * 1000);
+                const wd = d.toLocaleDateString('de-DE', { weekday: 'long' }).replace('.', '');
+                return `${wd}\u2003${d.getHours()} Uhr`;
+            } },
+            { label: 'Regen', scale: 'mm', stroke: '#3b82f6', fill: '#3b82f680', width: 1,
               paths: uPlot.paths.bars({ size: [0.8, 20] }), points: { show: false }, value: fmt('mm', 1) },
-            { label: 'Bewölkung', scale: 'pct', stroke: '#94a3b8', width: 1.5, dash: [4, 3], value: fmt('%'),
+            { label: 'Wolken', scale: 'pct', stroke: '#94a3b8', width: 1.5, dash: [4, 3], value: fmt('%'),
               fill: (u) => {
                   if (!u.bbox || !isFinite(u.bbox.top) || !isFinite(u.bbox.height)) return 'rgba(255, 255, 255, 0.08)';
                   const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height);
@@ -85,12 +87,12 @@ function createWeatherChart(containerId) {
                   g.addColorStop(0.8, 'rgba(255, 255, 255, 0)');
                   return g;
               } },
-            { label: 'Temperatur', scale: 'temp', stroke: '#f97316', width: 1.5, show: false, value: fmt('°C', 1) },
+            { label: 'Temp.', scale: 'temp', stroke: '#f97316', width: 1.5, show: false, value: fmt('°C', 1) },
             { label: 'PV', scale: 'W', stroke: '#ffd100', width: 2, value: withForecast('W') },
             { label: 'PV-Prognose', scale: 'W', stroke: '#ffd100', width: 2, dash: [6, 4], value: fmt('W') },
-            { label: 'Verbrauch', scale: 'W', stroke: '#de5353', width: 2, show: false, value: withForecast('W') },
+            { label: 'Verbr.', scale: 'W', stroke: '#de5353', width: 2, show: false, value: withForecast('W') },
             { label: 'Verbrauch-Prognose', scale: 'W', stroke: '#de5353', width: 2, dash: [6, 4], show: false, value: fmt('W') },
-            { label: 'Akkustand', scale: 'pct', stroke: '#11dd00', width: 2, value: withForecast('%') },
+            { label: 'Akku', scale: 'pct', stroke: '#11dd00', width: 2, value: withForecast('%') },
             { label: 'Akku-Prognose', scale: 'pct', stroke: '#11dd00', width: 2, dash: [6, 4], value: fmt('%') },
         ],
         hooks: { draw: [nowLine], init: [hideMergedLegend], setSeries: [syncMerged] },
@@ -169,7 +171,7 @@ function renderForecastSummary(times, xs, forecast, k) {
         const label = new Date(day + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' });
         return `${label}: ${(wh / 1000).toFixed(1)} kWh`;
     });
-    el.innerText = 'PV Prognose  ' + parts.join('  |  ');
+    el.innerText = parts.join('  |  ');
 }
 
 async function updateWeatherChart() {

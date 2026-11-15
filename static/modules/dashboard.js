@@ -27,11 +27,11 @@ function createLiveChart(containerId) {
             { ...axis, size: 55 }
         ],
         series: [
-            { label: 'Zeit', value: (u, v) => v == null ? '--' : -v + 's' },
+            { label: 'Zeit', value: (u, v) => 'vor ' + (v == null ? '--' : -v + 's') },
             series('PV', '#ffd100'),
+            { ...series('Akku', '#11dd00'), show: false, value: (u, v) => v == null ? '--' : v + ' W' + (v > 0 ? ' (entlädt)' : v < 0 ? ' (lädt)' : '') },
             series('Verbrauch', '#c94545'),
-            { ...series('Akku (positiv bei Ladend)', '#11dd00'), show: false },
-            series('Netz (positiv bei Einspeisung)', '#6c019e')
+            { ...series('Netz', '#6c019e'), value: (u, v) => v == null ? '--' : v + ' W' + (v > 0 ? ' (speist ein)' : v < 0 ? ' (bezieht)' : '') }
         ]
     };
     const chart = new uPlot(opts, [[], [], [], [], []], container);
@@ -128,7 +128,9 @@ function updateDashboard() {
             document.getElementById('val-pv').innerText = pv + " W";
             document.getElementById('val-load').innerText = load + " W";
             document.getElementById('val-bat-pwr').innerText = batPwr + " W";
-            document.getElementById('val-meter').innerText = meter + " W";
+            document.getElementById('val-meter').innerText = Math.abs(meter) + " W";
+            document.getElementById('title-meter').innerText = meter < 0 ? "Netzbezug" : "Einspeisung";
+            document.getElementById('title-meter').style.color = meter < 0 ? "#b89c94" : "#a2b894";
 
             const batPwrEl = document.getElementById('val-bat-pwr');
             if (batPwr > 0) {
