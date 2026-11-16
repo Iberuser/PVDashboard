@@ -18,7 +18,7 @@ function createWeatherChart(containerId) {
         const val = v ?? (idx == null ? null : u.data[sIdx + 1][idx]);
         return val == null ? '--' : val.toFixed(0) + ' ' + unit;
     };
-    const MERGED = { 4: 5, 6: 7, 8: 9 };
+    const MERGED = { 4: 5, 7: 8 };
     const hideMergedLegend = (u) => hideLegendRows(u, Object.values(MERGED));
     const syncMerged = (u, sIdx) => {
         const f = MERGED[sIdx];
@@ -53,6 +53,7 @@ function createWeatherChart(containerId) {
             pct: { range: [0, 100] },
             temp: { range: (u, min, max) => [Math.min(0, min ?? 0) - 2, (max ?? 20) + 2] },
             mm: { range: (u, min, max) => [0, Math.max(4, (max || 0) * 2)] },
+            rad: { range: (u, min, max) => [0, Math.max(1000, max || 0)] },
         },
         axes: [
             { ...axis, size: 50, values: (u, vals) => {
@@ -90,14 +91,13 @@ function createWeatherChart(containerId) {
             { label: 'Temp.', scale: 'temp', stroke: '#f97316', width: 1.5, show: false, value: fmt('°C', 1) },
             { label: 'PV', scale: 'W', stroke: '#ffd100', width: 2, value: withForecast('W') },
             { label: 'PV-Prognose', scale: 'W', stroke: '#ffd100', width: 2, dash: [6, 4], value: fmt('W') },
-            { label: 'Verbr.', scale: 'W', stroke: '#de5353', width: 2, show: false, value: withForecast('W') },
-            { label: 'Verbrauch-Prognose', scale: 'W', stroke: '#de5353', width: 2, dash: [6, 4], show: false, value: fmt('W') },
+            { label: 'Strahlung', scale: 'rad', stroke: '#fb923c', width: 1.5, show: false, value: fmt('W/m²') },
             { label: 'Akku', scale: 'pct', stroke: '#11dd00', width: 2, value: withForecast('%') },
             { label: 'Akku-Prognose', scale: 'pct', stroke: '#11dd00', width: 2, dash: [6, 4], value: fmt('%') },
         ],
         hooks: { draw: [nowLine], init: [hideMergedLegend], setSeries: [syncMerged] },
     };
-    const chart = new uPlot(opts, [[], [], [], [], [], [], [], [], [], []], container);
+    const chart = new uPlot(opts, [[], [], [], [], [], [], [], [], []], container);
     fitToContainer(chart, container);
     return chart;
 }
@@ -158,7 +158,7 @@ function fitPvFactor(pv, rad) {
     return sumRad > 0 ? sumPv / sumRad : null;
 }
 
-const K_PRIOR_RAD = 500; // W/m² of radiation the global k counts as, pulls sparse hours toward k
+const K_PRIOR_RAD = 300; // W/m² of radiation the global k counts as, pulls sparse hours toward k
 
 // Per hour-of-day factor; captures horizon shading and orientation, blended toward the global k
 function fitHourlyPvFactors(times, pv, rad, k) {
@@ -222,11 +222,10 @@ async function updateWeatherChart() {
         const h = weather.hourly;
         if (!h || !h.time) return;
 
-        const pvMap = new Map(), socMap = new Map(), loadMap = new Map();
+        const pvMap = new Map(), socMap = new Map();
         (pvData.t || []).forEach((t, i) => {
             pvMap.set(t, pvData.pv[i]);
             socMap.set(t, pvData.soc[i]);
-            loadMap.set(t, pvData.load ? pvData.load[i] : null);
         });
 
         const xs = h.time.map(t => new Date(t).getTime() / 1000);
@@ -245,10 +244,6 @@ async function updateWeatherChart() {
         const startSoc = (typeof latestLiveSoc === 'number') ? latestLiveSoc : lastSoc;
         const loadProfile = buildLoadProfile(pvData, nowS);
         const socForecast = simulateSoc(h.time, xs, forecast, loadProfile, startSoc, nowS);
-        const loadForecast = xs.map((x, i) => {
-            const l = loadProfile[Number(h.time[i].slice(11, 13))];
-            return (x + 3600 > nowS && l != null) ? Math.round(l) : null;
-        });
 
         const start = xs.findIndex(x => x >= nowS - displayPastDays() * 86400);
         const cut = arr => arr.slice(Math.max(0, start));
@@ -259,8 +254,7 @@ async function updateWeatherChart() {
             cut(h.temperature_2m),
             cut(pv),
             cut(forecast),
-            cut(h.time.map(t => loadMap.has(t) ? loadMap.get(t) : null)),
-            cut(loadForecast),
+            cut(rad),
             cut(h.time.map(t => socMap.has(t) ? socMap.get(t) : null)),
             cut(socForecast),
         ]);
