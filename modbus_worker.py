@@ -8,7 +8,7 @@ from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ModbusException
 from config import (
     INVERTER_IP, PORT, UNIT_ID, POLL_INTERVAL,
-    REGISTERS, HOURLY_REGISTERS, DB_TELEMETRY, DB_HOURLY, LOG_FILE
+    REGISTERS, PV_STRINGS, HOURLY_REGISTERS, DB_TELEMETRY, DB_HOURLY, LOG_FILE
 )
 from modbus_client import read_all_registers
 from database import save_telemetry, aggregate_old_telemetry
@@ -80,7 +80,8 @@ def poll_modbus_loop():
                     latest_data = {
                         "timestamp": timestamp_short,
                         "connected": True,
-                        **sensor_data
+                        **sensor_data,
+                        "pv_input_power": sum(sensor_data[k] for k in PV_STRINGS)
                     }
                     
                     db_data = {

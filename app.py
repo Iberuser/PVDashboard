@@ -3,7 +3,7 @@ import gzip
 import logging
 import threading
 from flask import Flask, jsonify, render_template, request, make_response
-from config import BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET, BATTERY_CAPACITY_KWH, BATTERY_ROUNDTRIP_EFFICIENCY, WEATHER_LAT, WEATHER_LON, FLASK_PORT, setup_logging
+from config import BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET, BATTERY_CAPACITY_KWH, BATTERY_ROUNDTRIP_EFFICIENCY, WEATHER_LAT, WEATHER_LON, FLASK_PORT, PV_SUM_SQL, setup_logging
 from database import init_telemetry_database, init_hourly_database
 import modbus_worker
 import charts
@@ -102,10 +102,10 @@ def daily_stats():
             # Average power (W) over N samples × sample interval ≈ energy
             # Each row is ~POLL_INTERVAL seconds apart; SUM(W) * interval / 3600 = Wh
             # We use the count to derive total time: count * interval / 3600
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(*) as cnt,
-                    COALESCE(SUM(CASE WHEN pv_input_power > 0 THEN pv_input_power ELSE 0 END), 0) as sum_pv,
+                    COALESCE(SUM(CASE WHEN {PV_SUM_SQL} > 0 THEN {PV_SUM_SQL} ELSE 0 END), 0) as sum_pv,
                     COALESCE(SUM(CASE WHEN load_combined_power > 0 THEN load_combined_power ELSE 0 END), 0) as sum_load,
                     COALESCE(SUM(CASE WHEN meter_power < 0 THEN ABS(meter_power) ELSE 0 END), 0) as sum_grid_in,
                     COALESCE(SUM(CASE WHEN meter_power > 0 THEN meter_power ELSE 0 END), 0) as sum_grid_out
@@ -188,9 +188,9 @@ def hourly_pv():
     try:
         conn = sqlite3.connect(DB_TELEMETRY, timeout=5)
         try:
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT strftime('%Y-%m-%dT%H:00', timestamp) AS h,
-                       ROUND(AVG(CASE WHEN pv_input_power > 0 THEN pv_input_power ELSE 0 END)),
+                       ROUND(AVG(CASE WHEN {PV_SUM_SQL} > 0 THEN {PV_SUM_SQL} ELSE 0 END)),
                        ROUND(AVG(battery_soc), 1),
                        ROUND(AVG(CASE WHEN load_combined_power > 0 THEN load_combined_power ELSE 0 END))
                 FROM telemetry WHERE timestamp >= ?

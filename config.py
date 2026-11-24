@@ -23,12 +23,18 @@ DB_TELEMETRY = os.path.join(BASE_DIR, "pv.db")
 DB_HOURLY = os.path.join(BASE_DIR, "pv_hourly.db")
 LOG_FILE = os.path.join(BASE_DIR, "pv_monitor.log")
 
+PV_STRINGS = {
+    "pv1_power": (39279, 1.0, True, 32),
+    "pv2_power": (39281, 1.0, True, 32),
+}
+PV_SUM_SQL = "(" + " + ".join(f"COALESCE({k}, 0)" for k in PV_STRINGS) + ")"
+
 REGISTERS = {
     "battery_soc": (37612, 1.0, False, 16),
     "battery_power": (39237, 1.0, True, 32),
     "meter_power": (39168, 1.0, True, 32),
     "load_combined_power": (39225, 1.0, True, 32),
-    "pv_input_power": (39118, 1.0, True, 32),
+    **PV_STRINGS,
 }
 
 HOURLY_REGISTERS = {

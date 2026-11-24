@@ -3,7 +3,7 @@ import logging
 from datetime import datetime
 from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ModbusException
-from config import INVERTER_IP, PORT, UNIT_ID, REGISTERS, DB_TELEMETRY, setup_logging
+from config import INVERTER_IP, PORT, UNIT_ID, REGISTERS, PV_STRINGS, DB_TELEMETRY, setup_logging
 from modbus_client import read_all_registers
 from database import init_telemetry_database, save_telemetry
 
@@ -34,7 +34,7 @@ def main():
                 sensor_data = read_all_registers(client, REGISTERS, UNIT_ID)
                 current_data = {"timestamp": timestamp, **sensor_data}
                 
-                pv_input_power = sensor_data.get('pv_input_power', 0)
+                pv_input_power = sum(sensor_data.get(k) or 0 for k in PV_STRINGS)
                 soc = sensor_data.get('battery_soc', 0)
                 meter_power = sensor_data.get("meter_power", 0)
                 load_combined_power = sensor_data.get("load_combined_power", 0)

@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timedelta
 import orjson
 import pandas as pd
-from config import DB_TELEMETRY, DB_HOURLY
+from config import DB_TELEMETRY, DB_HOURLY, PV_SUM_SQL
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,7 @@ def get_telemetry_data(days=1, last=None):
         conn = sqlite3.connect(DB_TELEMETRY, timeout=5)
         cursor = conn.cursor()
         cutoff_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d") if days else ""
-        cols = "timestamp, battery_soc, battery_power, meter_power, load_combined_power, pv_input_power"
+        cols = f"timestamp, battery_soc, battery_power, meter_power, load_combined_power, {PV_SUM_SQL}"
         if last:
             cursor.execute(f"SELECT {cols} FROM telemetry ORDER BY timestamp DESC LIMIT ?", (last,))
             rows = cursor.fetchall()[::-1]
