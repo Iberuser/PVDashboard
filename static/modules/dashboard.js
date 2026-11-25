@@ -1,75 +1,153 @@
 const maxLivePoints = 90;
-let historyData = { times: [], pv: [], load: [], bat: [], meter: [] };
+const LIVE_POLL_INTERVAL_SECONDS = 2;
+const LIVE_PV_TAU_S = 600;
+
+let historyData = {times: [], pv: [], load: [], bat: [], meter: []};
 let sankeyChart = null;
 let liveChart = null;
 let latestLiveSoc = null;
-let smoothedLivePv = null, smoothedLivePvTs = 0;
-const LIVE_PV_TAU_S = 600;
+let smoothedLivePv = null;
+let smoothedLivePvTs = 0;
 
 
+/**
+ * Builds the x-axis values for the live chart as seconds relative to now.
+ * The newest sample is at 0, older samples are negative in steps of the poll interval.
+ *
+ * @param {number} count  Number of samples
+ * @returns {number[]}    E.g. count = 3 -> [-4, -2, 0]
+ */
 function getRelativeTimes(count) {
-    const xs = [];
-    for (let i = 0; i < count; i++) {
-        xs.push(-(count - 1 - i) * 2);
+    const relativeTimes = [];
+
+    for (let index = 0; index < count; index++) {
+        relativeTimes.push(-(count - 1 - index) * LIVE_POLL_INTERVAL_SECONDS);
     }
-    return xs;
+
+    return relativeTimes;
 }
 
+/**
+ * Formats a power value with an optional direction hint.
+ * Returns '--' for missing values; the hint is only appended for non-zero values.
+ *
+ * @param {?number} value          Power in W
+ * @param {string}  positiveHint   Suffix for values > 0 (may be empty)
+ * @param {string}  negativeHint   Suffix for values < 0 (may be empty)
+ */
+function formatPowerWithDirection(value, positiveHint = '', negativeHint = '') {
+    if (value == null) {
+        return '--';
+    }
+
+    let directionHint = '';
+    if (value > 0) {
+        directionHint = positiveHint;
+    } else if (value < 0) {
+        directionHint = negativeHint;
+    }
+
+    return value + ' W' + directionHint;
+}
+
+/**
+ * Creates a uPlot series definition for a power line.
+ *
+ * @param {string} label       Legend label
+ * @param {string} color       Stroke color
+ * @param {string} positiveHint Legend suffix for positive values
+ * @param {string} negativeHint Legend suffix for negative values
+ */
+function createPowerSeries(label, color, positiveHint = '', negativeHint = '') {
+    return {
+        label,
+        stroke: color,
+        width: 2,
+        value: (plot, value) => formatPowerWithDirection(value, positiveHint, negativeHint)
+    };
+}
+
+/**
+ * Creates the live line chart (PV, battery, consumption, grid) inside the given container.
+ * The x-axis shows seconds before now; the battery series is hidden by default.
+ * The chart is sized to the container and follows its resizes.
+ *
+ * @param {string} containerId  DOM id of the chart container
+ * @returns {uPlot}
+ */
 function createLiveChart(containerId) {
     const container = document.getElementById(containerId);
-    const axis = UPLOT_AXIS;
-    const series = (label, color) => ({ label, stroke: color, width: 2, value: (u, v) => v == null ? '--' : v + ' W' });
-    const opts = {
+
+    const options = {
         width: container.clientWidth || 600,
         height: 150,
-        cursor: { drag: { x: false, y: false } },
-        scales: { x: { time: false } },
+        cursor: {drag: {x: false, y: false}},
+        scales: {x: {time: false}},
         axes: [
-            { ...axis, values: (u, vals) => vals.map(v => -v + 's') },
-            { ...axis, size: 55 }
+            {...UPLOT_AXIS, values: (plot, tickValues) => tickValues.map(tick => -tick + 's')},
+            {...UPLOT_AXIS, size: 55}
         ],
         series: [
-            { label: 'Zeit', value: (u, v) => 'vor ' + (v == null ? '--' : -v + 's') },
-            series('PV', '#ffd100'),
-            { ...series('Akku', '#11dd00'), show: false, value: (u, v) => v == null ? '--' : v + ' W' + (v > 0 ? ' (entlädt)' : v < 0 ? ' (lädt)' : '') },
-            series('Verbrauch', '#c94545'),
-            { ...series('Netz', '#6c019e'), value: (u, v) => v == null ? '--' : v + ' W' + (v > 0 ? ' (speist ein)' : v < 0 ? ' (bezieht)' : '') }
+            {
+                label: 'Zeit',
+                value: (plot, value) => 'vor ' + (value == null ? '--' : -value + 's')
+            },
+            createPowerSeries('PV', '#ffd100'),
+            {
+                ...createPowerSeries('Akku', '#11dd00', ' (entlädt)', ' (lädt)'),
+                show: false
+            },
+            createPowerSeries('Verbrauch', '#c94545'),
+            createPowerSeries('Netz', '#6c019e', ' (speist ein)', ' (bezieht)')
         ]
     };
-    const chart = new uPlot(opts, [[], [], [], [], []], container);
+
+    const chart = new uPlot(options, [[], [], [], [], []], container);
     fitToContainer(chart, container);
+
     return chart;
 }
 
-
+/**
+ * Sets up all live-tab widgets and starts the polling loops.
+ * Live polling only starts after the live chart was prefilled with history,
+ * so the first drawn frame already contains past samples (also if prefilling fails).
+ */
 function initializeDashboard() {
-    // 2. Sankey Energiefluss
     sankeyChart = new SankeyChart('powerflow-chart');
-
-
-    // 4. Live Liniendiagramm
     liveChart = createLiveChart('chart-live-line');
 
-    // Polling starten
     prefillLiveChart().finally(() => {
-        setInterval(updateDashboard, 2000);
+        setInterval(updateDashboard, LIVE_POLL_INTERVAL_SECONDS * 1000);
         updateDashboard();
     });
+
     updateGridTotals();
     setInterval(updateGridTotals, 10000);
+
     updateDailyStats();
     setInterval(updateDailyStats, 30000);
+
     updateTotalStats();
     setInterval(updateTotalStats, 300000);
 
     initializeWeatherChart();
 }
 
+/**
+ * Loads the most recent telemetry samples into the live chart buffer.
+ * Leaves the buffer untouched if the response is empty; errors are logged, never thrown.
+ *
+ * @returns {Promise<void>}
+ */
 function prefillLiveChart() {
     return fetch('/api/data/telemetry?last=' + (maxLivePoints - 1))
-        .then(res => res.json())
+        .then(response => response.json())
         .then(data => {
-            if (!data || !data.t) return;
+            if (!data || !data.t) {
+                return;
+            }
+
             historyData = {
                 times: data.t,
                 pv: data.pv_input_power,
@@ -78,133 +156,218 @@ function prefillLiveChart() {
                 meter: data.meter_power
             };
         })
-        .catch(err => console.error("Fehler beim Vorbefüllen des Live-Charts:", err));
+        .catch(error => console.error("Fehler beim Vorbefüllen des Live-Charts:", error));
+}
+
+function setText(elementId, text) {
+    document.getElementById(elementId).innerText = text;
 }
 
 function updateTotalStats() {
     fetch('/api/total_stats')
-        .then(res => res.json())
+        .then(response => response.json())
         .then(data => {
-            document.getElementById('val-total-pv').innerText = data.pv_kwh + " kWh";
-            document.getElementById('val-self-sufficiency').innerText = data.self_sufficiency_pct + "%";
-            document.getElementById('val-self-consumption').innerText = data.self_consumption_pct + "%";
-            document.getElementById('val-battery-cycles').innerText = data.battery_cycles ?? "--";
+            setText('val-total-pv', data.pv_kwh + " kWh");
+            setText('val-self-sufficiency', data.self_sufficiency_pct + "%");
+            setText('val-self-consumption', data.self_consumption_pct + "%");
+            setText('val-battery-cycles', data.battery_cycles ?? "--");
         })
-        .catch(err => console.error("Fehler beim Abrufen der Gesamtstatistik:", err));
+        .catch(error => console.error("Fehler beim Abrufen der Gesamtstatistik:", error));
 }
 
 function updateGridTotals() {
     fetch('/api/grid_totals')
-        .then(res => res.json())
+        .then(response => response.json())
         .then(data => {
-            document.getElementById('val-grid-out').innerText = data.grid_out_kwh + " kWh";
-            document.getElementById('val-grid-in').innerText = data.grid_in_kwh + " kWh";
-            document.getElementById('val-self-consumed').innerText = data.self_consumed_kwh + " kWh";
-            document.getElementById('val-earnings').innerText = data.earnings_eur.toFixed(2) + " €";
-            document.getElementById('val-expenses').innerText = data.expenses_eur.toFixed(2) + " €";
-            document.getElementById('val-savings').innerText = data.savings_eur.toFixed(2) + " €";
+            setText('val-grid-out', data.grid_out_kwh + " kWh");
+            setText('val-grid-in', data.grid_in_kwh + " kWh");
+            setText('val-self-consumed', data.self_consumed_kwh + " kWh");
+            setText('val-earnings', data.earnings_eur.toFixed(2) + " €");
+            setText('val-expenses', data.expenses_eur.toFixed(2) + " €");
+            setText('val-savings', data.savings_eur.toFixed(2) + " €");
         })
-        .catch(err => console.error("Fehler beim Abrufen der Grid Totals:", err));
-}
-
-function updateDashboard() {
-    fetch('/api/live')
-        .then(res => res.json())
-        .then(data => {
-            const statusEl = document.getElementById('status');
-            if (data.connected) {
-                statusEl.innerText = "ONLINE";
-                statusEl.className = "status-badge status-online";
-            } else {
-                statusEl.innerText = "OFFLINE";
-                statusEl.className = "status-badge status-offline";
-            }
-
-            const soc = data.battery_soc || 0;
-            if (data.connected) latestLiveSoc = soc;
-            const pv = data.pv_input_power || 0;
-            if (data.connected) {
-                const nowMs = Date.now();
-                const a = smoothedLivePv == null ? 1 : 1 - Math.exp(-(nowMs - smoothedLivePvTs) / 1000 / LIVE_PV_TAU_S);
-                smoothedLivePv = smoothedLivePv == null ? pv : smoothedLivePv + a * (pv - smoothedLivePv);
-                smoothedLivePvTs = nowMs;
-            }
-            const load = data.load_combined_power || 0;
-            const batPwr = data.battery_power || 0;
-            const meter = data.meter_power || 0;
-
-            document.getElementById('val-pv').innerText = pv + " W";
-            const pvStrings = Object.keys(data).filter(k => /^pv\d+_power$/.test(k)).sort();
-            document.getElementById('val-pv-strings').innerText = pvStrings.length > 1 ? pvStrings.map(k => data[k] ?? '--').join(' / ') + " W" : '';
-            document.getElementById('val-load').innerText = load + " W";
-            document.getElementById('val-bat-pwr').innerText = batPwr + " W";
-            document.getElementById('val-meter').innerText = Math.abs(meter) + " W";
-            document.getElementById('title-meter').innerText = meter < 0 ? "Netzbezug" : "Einspeisung";
-            document.getElementById('title-meter').style.color = meter < 0 ? "#b89c94" : "#a2b894";
-
-            const batPwrEl = document.getElementById('val-bat-pwr');
-            if (batPwr > 0) {
-                batPwrEl.style.color = '#ffb499';
-            } else if (batPwr < 0) {
-                batPwrEl.style.color = '#d0ffc6';
-            } else {
-                batPwrEl.style.color = '#c7c8cc';
-            }
-
-            const gradientColor = Math.round(((100 - soc) / 100) * 255).toString(16).padStart(2, '0') + Math.round((soc / 100) * 255).toString(16).padStart(2, '0') + '00aa';
-            document.getElementById('val-bat-soc').innerText = soc + "%";
-            document.getElementById('kpi-battery').style.background = 'linear-gradient(to right, #' + gradientColor + ' 0% ' + (soc-5) + '%, #000000aa ' + (soc+5) + '% 100%)';
-            console.log(document.getElementById('kpi-battery').style.background);
-
-            const minFlow = 10;
-            const clip = v => (v >= minFlow ? v : 0);
-            const batCharge = clip(batPwr < 0 ? Math.abs(batPwr) : 0);
-            const batDischarge = clip(batPwr > 0 ? batPwr : 0);
-            const gridFeed = clip(meter > 0 ? meter : 0);
-            const gridTake = clip(meter < 0 ? Math.abs(meter) : 0);
-
-            // Sankey links: PV→Load, PV→Battery, PV→Grid, Battery→Load, Grid→Load
-            const pvToLoad = Math.max(0, pv - batCharge - gridFeed);
-
-            sankeyChart.setData([
-                { from: 'pv', to: 'load', value: pvToLoad },
-                { from: 'pv', to: 'batIn', value: batCharge },
-                { from: 'pv', to: 'gridOut', value: gridFeed },
-                { from: 'batOut', to: 'load', value: batDischarge },
-                { from: 'gridIn', to: 'load', value: gridTake }
-            ]);
-
-            historyData.times.push(data.timestamp);
-            historyData.pv.push(pv);
-            historyData.load.push(load);
-            historyData.bat.push(batPwr);
-            historyData.meter.push(meter);
-
-            if (historyData.times.length > maxLivePoints) {
-                historyData.times.shift();
-                historyData.pv.shift();
-                historyData.load.shift();
-                historyData.bat.shift();
-                historyData.meter.shift();
-            }
-
-            liveChart.setData([
-                getRelativeTimes(historyData.times.length),
-                historyData.pv, historyData.load, historyData.bat, historyData.meter
-            ]);
-            
-        })
-        .catch(err => console.error("Fehler beim Abrufen der Live-Daten:", err));
+        .catch(error => console.error("Fehler beim Abrufen der Grid Totals:", error));
 }
 
 function updateDailyStats() {
     fetch('/api/daily_stats')
-        .then(res => res.json())
+        .then(response => response.json())
         .then(data => {
-            document.getElementById('val-today-pv').innerText = data.pv_kwh + " kWh";
-            document.getElementById('val-today-load').innerText = data.load_kwh + " kWh";
-            document.getElementById('val-today-grid-in').innerText = data.grid_in_kwh + " kWh";
-            document.getElementById('val-today-grid-out').innerText = data.grid_out_kwh + " kWh";
+            setText('val-today-pv', data.pv_kwh + " kWh");
+            setText('val-today-load', data.load_kwh + " kWh");
+            setText('val-today-grid-in', data.grid_in_kwh + " kWh");
+            setText('val-today-grid-out', data.grid_out_kwh + " kWh");
         })
-        .catch(err => console.error("Fehler beim Abrufen der Tagesstatistik:", err));
+        .catch(error => console.error("Fehler beim Abrufen der Tagesstatistik:", error));
+}
+
+function updateStatusBadge(connected) {
+    const statusElement = document.getElementById('status');
+    statusElement.innerText = connected ? "ONLINE" : "OFFLINE";
+    statusElement.className = "status-badge " + (connected ? "status-online" : "status-offline");
+}
+
+/**
+ * Updates the exponentially smoothed PV power (time constant LIVE_PV_TAU_S).
+ * The first sample initializes the value directly; the weight of later samples grows with the time since
+ * the previous update, so irregular polling intervals are handled correctly.
+ *
+ * @param {number} pvPower  Current PV power (W)
+ */
+function updateSmoothedPv(pvPower) {
+    const nowMs = Date.now();
+
+    if (smoothedLivePv == null) {
+        smoothedLivePv = pvPower;
+        smoothedLivePvTs = nowMs;
+        return;
+    }
+
+    const elapsedSeconds = (nowMs - smoothedLivePvTs) / 1000;
+    const sampleWeight = 1 - Math.exp(-elapsedSeconds / LIVE_PV_TAU_S);
+
+    smoothedLivePv += sampleWeight * (pvPower - smoothedLivePv);
+    smoothedLivePvTs = nowMs;
+}
+
+/**
+ * Builds the secondary PV line listing the individual string powers (e.g. "1200 / 800 W").
+ * Returns an empty string if there is at most one string; missing values are shown as '--'.
+ *
+ * @param {Object} data  Live sample containing keys like pv1_power, pv2_power, ...
+ */
+function formatPvStrings(data) {
+    const stringKeys = Object.keys(data)
+        .filter(key => /^pv\d+_power$/.test(key))
+        .sort();
+
+    if (stringKeys.length <= 1) {
+        return '';
+    }
+
+    return stringKeys.map(key => data[key] ?? '--').join(' / ') + " W";
+}
+
+/**
+ * Returns the text color for the battery power value depending on its direction.
+ * > 0 discharging, < 0 charging, 0 idle.
+ */
+function getBatteryPowerColor(batteryPower) {
+    if (batteryPower > 0) {
+        return '#ffb499';
+    }
+
+    if (batteryPower < 0) {
+        return '#d0ffc6';
+    }
+
+    return '#c7c8cc';
+}
+
+/**
+ * Fills the live KPI cards from one sample.
+ * - PV shows the total plus a secondary line with the individual strings, only if more than one string exists.
+ * - Grid shows the absolute value; the title switches between "Netzbezug" (import) and "Einspeisung".
+ * - Battery power is colored by direction (discharging / charging / idle).
+ */
+function updateKpis(data, pvPower, loadPower, batteryPower, meterPower) {
+    const isGridImport = meterPower < 0;
+    const meterTitleElement = document.getElementById('title-meter');
+    const batteryPowerElement = document.getElementById('val-bat-pwr');
+
+    setText('val-pv', pvPower + " W");
+    setText('val-pv-strings', formatPvStrings(data));
+    setText('val-load', loadPower + " W");
+    setText('val-meter', Math.abs(meterPower) + " W");
+
+    meterTitleElement.innerText = isGridImport ? "Netzbezug" : "Einspeisung";
+    meterTitleElement.style.color = isGridImport ? "#b89c94" : "#a2b894";
+
+    batteryPowerElement.innerText = batteryPower + " W";
+    batteryPowerElement.style.color = getBatteryPowerColor(batteryPower);
+}
+
+/**
+ * Converts a 0..1 fraction into a two-digit hex color channel.
+ */
+function toHexChannel(fraction) {
+    return Math.round(fraction * 255).toString(16).padStart(2, '0');
+}
+
+/**
+ * Shows the SoC percentage and paints the battery card as a fill bar up to the SoC.
+ * The fill color fades from red (0 %) to green (100 %); the edge is softened over +-5 %.
+ *
+ * @param {number} soc  State of charge in percent (0..100)
+ */
+function updateBatteryCard(soc) {
+    const redChannel = toHexChannel((100 - soc) / 100);
+    const greenChannel = toHexChannel(soc / 100);
+    const fillColor = '#' + redChannel + greenChannel + '00aa';
+
+    setText('val-bat-soc', soc + "%");
+
+    document.getElementById('kpi-battery').style.background =
+        'linear-gradient(to right, ' +
+        fillColor + ' 0% ' + (soc - 5) + '%, ' +
+        '#000000aa ' + (soc + 5) + '% 100%)';
+}
+
+/**
+ * Appends one sample to the live chart buffer and redraws the chart.
+ * The buffer keeps at most maxLivePoints samples; the oldest one is dropped when full.
+ */
+function pushLiveSample(timestamp, pvPower, loadPower, batteryPower, meterPower) {
+    historyData.times.push(timestamp);
+    historyData.pv.push(pvPower);
+    historyData.load.push(loadPower);
+    historyData.bat.push(batteryPower);
+    historyData.meter.push(meterPower);
+
+    if (historyData.times.length > maxLivePoints) {
+        historyData.times.shift();
+        historyData.pv.shift();
+        historyData.load.shift();
+        historyData.bat.shift();
+        historyData.meter.shift();
+    }
+
+    // Series order must match createLiveChart: PV, battery, consumption, grid.
+    liveChart.setData([
+        getRelativeTimes(historyData.times.length),
+        historyData.pv,
+        historyData.bat,
+        historyData.load,
+        historyData.meter
+    ]);
+}
+
+/**
+ * Polls /api/live once and refreshes all live-tab widgets (status, KPIs, battery, Sankey, live chart).
+ * Missing values are treated as 0. SoC and smoothed PV are only updated while the inverter is connected,
+ * so other modules keep the last valid values during outages.
+ */
+function updateDashboard() {
+    fetch('/api/live')
+        .then(response => response.json())
+        .then(data => {
+            const soc = data.battery_soc || 0;
+            const pvPower = data.pv_input_power || 0;
+            const loadPower = data.load_combined_power || 0;
+            const batteryPower = data.battery_power || 0;
+            const meterPower = data.meter_power || 0;
+
+            updateStatusBadge(data.connected);
+
+            if (data.connected) {
+                latestLiveSoc = soc;
+                updateSmoothedPv(pvPower);
+            }
+
+            updateKpis(data, pvPower, loadPower, batteryPower, meterPower);
+            updateBatteryCard(soc);
+            sankeyChart.setData(computeSankeyLinks(pvPower, loadPower, batteryPower, meterPower));
+            pushLiveSample(data.timestamp, pvPower, loadPower, batteryPower, meterPower);
+        })
+        .catch(error => console.error("Fehler beim Abrufen der Live-Daten:", error));
 }
