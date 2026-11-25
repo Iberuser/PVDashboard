@@ -134,6 +134,8 @@ function updateDashboard() {
             const meter = data.meter_power || 0;
 
             document.getElementById('val-pv').innerText = pv + " W";
+            const pvStrings = Object.keys(data).filter(k => /^pv\d+_power$/.test(k)).sort();
+            document.getElementById('val-pv-strings').innerText = pvStrings.length > 1 ? pvStrings.map(k => data[k] ?? '--').join(' / ') + " W" : '';
             document.getElementById('val-load').innerText = load + " W";
             document.getElementById('val-bat-pwr').innerText = batPwr + " W";
             document.getElementById('val-meter').innerText = Math.abs(meter) + " W";

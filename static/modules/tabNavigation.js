@@ -11,7 +11,9 @@ function socGradient(u, alpha) {
     return g;
 }
 
-function telemetryOpts(container, scatter) {
+const PV_STRING_COLORS = ['#ffd100', '#ffb325', '#fff38a', '#c9a300'];
+
+function telemetryOpts(container, scatter, pvStrings) {
     const watt = (u, v) => v == null ? '--' : v + ' W';
     const powerSeries = (label, color) => scatter
         ? { label, stroke: color, scale: 'W', value: watt, paths: () => null, points: { show: true, size: 3, width: 0, fill: color } }
@@ -41,7 +43,9 @@ function telemetryOpts(container, scatter) {
         ],
         series: [
             { label: 'Zeit', value: legendTime },
-            powerSeries('PV', '#ffd100'),
+            ...(pvStrings
+                ? pvStrings.map((k, i) => powerSeries('PV' + (i + 1), PV_STRING_COLORS[i % PV_STRING_COLORS.length]))
+                : [powerSeries('PV', '#ffd100')]),
             powerSeries('Verbrauch', '#c94545'),
             { ...powerSeries('Akku', '#00aaff'), show: false, value: (u, v) => v == null ? '--' : v + ' W' + (v > 0 ? ' (entlädt)' : v < 0 ? ' (lädt)' : '') },
             { ...powerSeries('Netz', '#aa00ff'), value: (u, v) => v == null ? '--' : v + ' W' + (v > 0 ? ' (speist ein)' : v < 0 ? ' (bezieht)' : '') },
@@ -58,6 +62,8 @@ function telemetryOpts(container, scatter) {
 function loadTelemetryChart() {
     const chartDiv = document.getElementById('chart-verlauf');
     let scatter = false;
+    let mergePv = localStorage.getItem('mergePv') !== 'false';
+    let rawData = null;
     let allTime = false;
     let plotData = null;
     let chart = null;
@@ -69,18 +75,30 @@ function loadTelemetryChart() {
     modeBtn.textContent = 'Scatter';
     const rangeBtn = document.createElement('button');
     rangeBtn.textContent = 'Gesamt';
+    const pvBtn = document.createElement('button');
+    pvBtn.textContent = mergePv ? 'PV einzeln' : 'PV gesamt';
     addRangePresets(toolbar, () => chart, [
         { label: '3h', range: (lo, hi) => [hi - 3*3600, hi] },
         { label: '15h', range: (lo, hi) => [hi - 15*3600, hi] },
         { label: 'Reset', range: (lo, hi) => [lo, hi] }
     ]);
-    toolbar.append(rangeBtn, modeBtn);
+    toolbar.append(pvBtn, rangeBtn);
+
+    const pvStrings = () => !mergePv && rawData.pv_strings?.length > 1 ? rawData.pv_strings : null;
+    const toPlotData = () => [
+        rawData.t.map(s => new Date(s.replace(' ', 'T')).getTime() / 1000),
+        ...(pvStrings() ? pvStrings().map(k => rawData[k]) : [rawData.pv_input_power]),
+        rawData.load_combined_power,
+        rawData.battery_power,
+        rawData.meter_power,
+        rawData.battery_soc
+    ];
 
     const build = keepZoom => {
         const xRange = keepZoom && chart ? [chart.scales.x.min, chart.scales.x.max] : null;
         if (observer) observer.disconnect();
         if (chart) chart.destroy();
-        chart = new uPlot(telemetryOpts(chartDiv, scatter), plotData, chartDiv);
+        chart = new uPlot(telemetryOpts(chartDiv, scatter, pvStrings()), plotData, chartDiv);
         observer = fitToContainer(chart, chartDiv);
         if (xRange) chart.setScale('x', { min: xRange[0], max: xRange[1] });
         chartDiv.appendChild(toolbar);
@@ -99,14 +117,8 @@ function loadTelemetryChart() {
                     chartDiv.appendChild(toolbar);
                     return;
                 }
-                plotData = [
-                    data.t.map(s => new Date(s.replace(' ', 'T')).getTime() / 1000),
-                    data.pv_input_power,
-                    data.load_combined_power,
-                    data.battery_power,
-                    data.meter_power,
-                    data.battery_soc
-                ];
+                rawData = data;
+                plotData = toPlotData();
                 chartDiv.innerHTML = '';
                 build(false);
                 loadedCharts.verlauf = true;
@@ -119,6 +131,14 @@ function loadTelemetryChart() {
         if (!plotData) return;
         scatter = !scatter;
         modeBtn.textContent = scatter ? 'Lines' : 'Scatter';
+        build(true);
+    };
+    pvBtn.onclick = () => {
+        mergePv = !mergePv;
+        localStorage.setItem('mergePv', mergePv);
+        pvBtn.textContent = mergePv ? 'PV einzeln' : 'PV gesamt';
+        if (!rawData) return;
+        plotData = toPlotData();
         build(true);
     };
     rangeBtn.onclick = () => {
