@@ -157,9 +157,129 @@ h3 {
     gap: 6px;
 }
 
-#weather-forecast-summary {
+#forecast-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#forecast-days {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.forecast-day-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.1rem;
+}
+
+.forecast-day-name {
+    color: var(--text-muted);
+}
+
+.forecast-day-detailed .forecast-day-name {
+    margin-left: auto;
+    text-transform: uppercase;
+    font-size: 0.85rem;
+}
+
+.forecast-icon {
+    font-size: 1.4rem;
+    line-height: 1;
+}
+
+.forecast-yield {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.forecast-day-detailed .forecast-expected {
+    font-size: 1.7rem;
+    font-weight: bold;
     color: #ffd100;
-    white-space: pre-wrap;
+}
+
+.forecast-range {
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.forecast-verdict {
+    font-size: 0.85rem;
+    margin-top: 2px;
+}
+
+.forecast-verdict-stable {
+    color: #6ee7b7;
+}
+
+.forecast-verdict-partly {
+    color: #fcd34d;
+}
+
+.forecast-verdict-unreliable {
+    color: #fca5a5;
+}
+
+.forecast-correction {
+    margin-top: 6px;
+    font-size: 0.85rem;
+}
+
+.forecast-correction summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.forecast-correction summary::-webkit-details-marker {
+    display: none;
+}
+
+.forecast-correction-up summary {
+    color: #86efac;
+}
+
+.forecast-correction-down summary {
+    color: #fdba74;
+}
+
+.forecast-correction-info {
+    margin-top: 4px;
+    color: var(--text-muted);
+}
+
+.forecast-compact-list {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto auto;
+    align-items: center;
+    gap: 6px 10px;
+    border-top: 1px solid #334155;
+    padding-top: 8px;
+}
+
+.forecast-day-compact {
+    display: contents;
+}
+
+.forecast-day-compact .forecast-icon {
+    font-size: 1.1rem;
+}
+
+.forecast-day-compact .forecast-expected {
+    color: #ffd100;
+    font-weight: bold;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.forecast-empty {
+    color: var(--text-muted);
 }
 
 #chart-weather {
@@ -611,6 +731,28 @@ h3 {
     #earnings {
         height: fit-content;
         order: 99;
+    }
+
+    /* Unwrap the center column so the forecast card can sit directly above the forecast chart */
+    #center {
+        display: contents;
+    }
+
+    #forecast-card {
+        order: 1;
+    }
+
+    #weather-card {
+        order: 2;
+        flex: none;
+    }
+
+    #right {
+        order: 3;
+    }
+
+    #realtime-chart {
+        order: 4;
     }
 
     #earnings > div {

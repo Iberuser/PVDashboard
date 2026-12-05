@@ -13,10 +13,13 @@
         window.WEATHER_LOCATION = {{ weather_location | tojson }};
         window.BATTERY_CAPACITY_KWH = {{ battery_capacity_kwh | tojson }};
         window.BATTERY_ROUNDTRIP_EFFICIENCY = {{ battery_roundtrip_efficiency | tojson }};
+        window.PV_STRING_ORIENTATIONS = {{ pv_string_orientations | tojson }};
     </script>
     <script src="{{ url_for('static', filename='modules/uplotUtils.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/tabNavigation.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/sankey.js') }}"></script>
+    <script src="{{ url_for('static', filename='modules/pvForecast.js') }}"></script>
+    <script src="{{ url_for('static', filename='modules/weatherCard.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/weatherChart.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/dashboard.js') }}"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
@@ -72,6 +75,11 @@
                     <div class="kpi-value" id="val-savings" style="color: #fbbf24;">-- €</div>
                 </div>
             </div>
+
+            <div class="chart-card" id="forecast-card">
+                <div class="kpi-title">Prognose</div>
+                <div id="forecast-days">--</div>
+            </div>
         </div>
 
         <div id="center">
@@ -116,10 +124,6 @@
             </div>
 
             <div class="chart-card" id="weather-card">
-                <div style="font-size: 0.9rem; display: flex; align-items: center; justify-content: space-between;">
-                    <span class="kpi-title">Prognose:</span>
-                    <span id="weather-forecast-summary">--</span>
-                </div>
                 <div id="chart-weather" class="chart-container"></div>
             </div>
         </div>

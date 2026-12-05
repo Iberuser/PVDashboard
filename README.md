@@ -76,6 +76,7 @@ You can set them in a `.env` file, export them in your shell, or pass them to Do
 | `POLL_INTERVAL` | `1` | Data polling interval in seconds |
 | `GRID_OUT_OFFSET` | `0` | Cumulative grid-export counter baseline (kWh) |
 | `GRID_IN_OFFSET` | `0` | Cumulative grid-import counter baseline (kWh) |
+| `PV_STRING_ORIENTATIONS` | `30/0` per string | Panel `tilt/azimuth` per PV string for the forecast (azimuth 0 = south, -90 = east) |
 
 ## Database Schema
 

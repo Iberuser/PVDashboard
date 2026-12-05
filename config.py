@@ -29,6 +29,41 @@ PV_STRINGS = {
 }
 PV_SUM_SQL = "(" + " + ".join(f"COALESCE({k}, 0)" for k in PV_STRINGS) + ")"
 
+DEFAULT_STRING_ORIENTATION = (30.0, 0.0)
+
+
+def parse_string_orientations(raw_value, string_keys):
+    """
+    Parses PV string orientations from a "tilt/azimuth,tilt/azimuth" string (degrees, Open-Meteo convention:
+    azimuth 0 = south, -90 = east, 90 = west), one entry per PV string in the order of string_keys.
+
+    Returns a list of {'key', 'tilt', 'azimuth'} dicts with one entry per string key.
+    Special cases:
+    - Missing or malformed entries fall back to DEFAULT_STRING_ORIENTATION (a warning is logged).
+    - Surplus entries beyond the number of strings are ignored.
+    """
+    entries = [entry.strip() for entry in (raw_value or "").split(",") if entry.strip()]
+    orientations = []
+
+    for index, string_key in enumerate(string_keys):
+        tilt, azimuth = DEFAULT_STRING_ORIENTATION
+
+        if index < len(entries):
+            try:
+                tilt_text, azimuth_text = entries[index].split("/")
+                tilt, azimuth = float(tilt_text), float(azimuth_text)
+            except ValueError:
+                logging.getLogger(__name__).warning(
+                    f"Invalid PV_STRING_ORIENTATIONS entry '{entries[index]}', using default {DEFAULT_STRING_ORIENTATION}"
+                )
+
+        orientations.append({"key": string_key, "tilt": tilt, "azimuth": azimuth})
+
+    return orientations
+
+
+PV_STRING_ORIENTATIONS = parse_string_orientations(os.environ.get('PV_STRING_ORIENTATIONS'), list(PV_STRINGS))
+
 REGISTERS = {
     "battery_soc": (37612, 1.0, False, 16),
     "battery_power": (39237, 1.0, True, 32),

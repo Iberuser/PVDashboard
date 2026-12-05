@@ -1,13 +1,10 @@
 const maxLivePoints = 90;
 const LIVE_POLL_INTERVAL_SECONDS = 2;
-const LIVE_PV_TAU_S = 600;
 
 let historyData = {times: [], pv: [], load: [], bat: [], meter: []};
 let sankeyChart = null;
 let liveChart = null;
 let latestLiveSoc = null;
-let smoothedLivePv = null;
-let smoothedLivePvTs = 0;
 
 
 /**
@@ -208,29 +205,6 @@ function updateStatusBadge(connected) {
 }
 
 /**
- * Updates the exponentially smoothed PV power (time constant LIVE_PV_TAU_S).
- * The first sample initializes the value directly; the weight of later samples grows with the time since
- * the previous update, so irregular polling intervals are handled correctly.
- *
- * @param {number} pvPower  Current PV power (W)
- */
-function updateSmoothedPv(pvPower) {
-    const nowMs = Date.now();
-
-    if (smoothedLivePv == null) {
-        smoothedLivePv = pvPower;
-        smoothedLivePvTs = nowMs;
-        return;
-    }
-
-    const elapsedSeconds = (nowMs - smoothedLivePvTs) / 1000;
-    const sampleWeight = 1 - Math.exp(-elapsedSeconds / LIVE_PV_TAU_S);
-
-    smoothedLivePv += sampleWeight * (pvPower - smoothedLivePv);
-    smoothedLivePvTs = nowMs;
-}
-
-/**
  * Builds the secondary PV line listing the individual string powers (e.g. "1200 / 800 W").
  * Returns an empty string if there is at most one string; missing values are shown as '--'.
  *
@@ -344,8 +318,8 @@ function pushLiveSample(timestamp, pvPower, loadPower, batteryPower, meterPower)
 
 /**
  * Polls /api/live once and refreshes all live-tab widgets (status, KPIs, battery, Sankey, live chart).
- * Missing values are treated as 0. SoC and smoothed PV are only updated while the inverter is connected,
- * so other modules keep the last valid values during outages.
+ * Missing values are treated as 0. The SoC is only updated while the inverter is connected,
+ * so other modules keep the last valid value during outages.
  */
 function updateDashboard() {
     fetch('/api/live')
@@ -361,7 +335,6 @@ function updateDashboard() {
 
             if (data.connected) {
                 latestLiveSoc = soc;
-                updateSmoothedPv(pvPower);
             }
 
             updateKpis(data, pvPower, loadPower, batteryPower, meterPower);
