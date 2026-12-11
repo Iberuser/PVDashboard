@@ -10,8 +10,8 @@ __pycache__/
 package-lock.json
 
 #execution data
-pv.db
-pv_hourly.db
+pv.db*
+pv_hourly.db*
 pv_monitor.log*
 
 #private assets (personal hardware photos)

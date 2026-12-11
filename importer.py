@@ -3,18 +3,18 @@ import logging
 from datetime import datetime
 from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ModbusException
-from config import INVERTER_IP, PORT, UNIT_ID, REGISTERS, PV_STRINGS, DB_TELEMETRY, setup_logging
-from modbus_client import read_all_registers
+from config import INVERTER, INVERTER_IP, PORT, TELEMETRY_COLUMNS, PV_STRINGS, DB_TELEMETRY, setup_logging
 from database import init_telemetry_database, save_telemetry
 
 setup_logging()
 logger = logging.getLogger(__name__)
 
+# when using the frontend on data generated with this script, match this to .env's POLL_INTERVAL for correct calculations
 POLLING_INTERVAL = 3
 
 
 def main():
-    init_telemetry_database(DB_TELEMETRY, REGISTERS)
+    init_telemetry_database(DB_TELEMETRY, TELEMETRY_COLUMNS)
     logger.info(f"Connecting to {INVERTER_IP}:{PORT}...")
     
     while True:
@@ -28,10 +28,11 @@ def main():
         logger.info("Successfully connected! Starting data collection...")
         
         try:
+            INVERTER.prepare(client)
             while True:
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 
-                sensor_data = read_all_registers(client, REGISTERS, UNIT_ID)
+                sensor_data = INVERTER.read_live(client)
                 current_data = {"timestamp": timestamp, **sensor_data}
                 
                 pv_input_power = sum(sensor_data.get(k) or 0 for k in PV_STRINGS)

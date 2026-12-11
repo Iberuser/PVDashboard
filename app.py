@@ -8,7 +8,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from flask import Flask, jsonify, render_template, request, make_response
 from config import (
-    BASE_DIR, DB_TELEMETRY, DB_HOURLY, REGISTERS, HOURLY_REGISTERS, GRID_OUT_OFFSET, GRID_IN_OFFSET,
+    BASE_DIR, DB_TELEMETRY, DB_HOURLY, TELEMETRY_COLUMNS, HOURLY_COLUMNS, GRID_OUT_OFFSET, GRID_IN_OFFSET,
     BATTERY_CAPACITY_KWH, BATTERY_ROUNDTRIP_EFFICIENCY, WEATHER_LAT, WEATHER_LON, FLASK_PORT, POLL_INTERVAL,
     PV_SUM_SQL, PV_STRINGS, PV_STRING_ORIENTATIONS, setup_logging
 )
@@ -290,8 +290,8 @@ def nowcast_window():
 if __name__ == '__main__':
     logger.info("Initializing PV Monitoring Dashboard")
 
-    init_telemetry_database(DB_TELEMETRY, REGISTERS)
-    init_hourly_database(DB_HOURLY, HOURLY_REGISTERS)
+    init_telemetry_database(DB_TELEMETRY, TELEMETRY_COLUMNS)
+    init_hourly_database(DB_HOURLY, HOURLY_COLUMNS)
 
     threading.Thread(target=modbus_worker.poll_modbus_loop, daemon=True).start()
     threading.Thread(target=modbus_worker.poll_hourly_loop, daemon=True).start()

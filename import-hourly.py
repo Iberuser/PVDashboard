@@ -3,8 +3,7 @@ import logging
 from datetime import datetime
 from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ModbusException
-from config import INVERTER_IP, PORT, UNIT_ID, HOURLY_REGISTERS, DB_HOURLY, setup_logging
-from modbus_client import read_all_registers
+from config import INVERTER, INVERTER_IP, PORT, HOURLY_COLUMNS, DB_HOURLY, setup_logging
 from database import init_hourly_database, save_telemetry
 
 setup_logging()
@@ -12,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 def main():
-    init_hourly_database(DB_HOURLY, HOURLY_REGISTERS)
+    init_hourly_database(DB_HOURLY, HOURLY_COLUMNS)
     
     logger.info(f"Connecting to {INVERTER_IP}:{PORT}...")
     client = ModbusTcpClient(INVERTER_IP, port=PORT, timeout=3)
@@ -23,11 +22,11 @@ def main():
     logger.info("Successfully connected! Reading cumulative values...")
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
-    sensor_data = read_all_registers(client, HOURLY_REGISTERS, UNIT_ID)
+    INVERTER.prepare(client)
+    counters = INVERTER.read_counters(client)
     
-    scaled_data = {}
-    for name, value in sensor_data.items():
-        scaled_data[name] = int(value) if value is not None else 0 # scale by 10 for integer storage
+    # Counters are integers in 0.1 kWh; failed reads are stored as 0
+    scaled_data = {name: value if value is not None else 0 for name, value in counters.items()}
     
     current_data = {"timestamp": timestamp, **scaled_data}
     save_telemetry(DB_HOURLY, current_data)

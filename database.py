@@ -6,13 +6,13 @@ from datetime import datetime, timedelta
 logger = logging.getLogger(__name__)
 
 
-def init_telemetry_database(db_path: str, registers: dict):
+def init_telemetry_database(db_path: str, column_names):
     """
     Initializes the telemetry database with proper schema.
     
     Args:
         db_path: Path to SQLite database file
-        registers: Dictionary of register configurations to create columns
+        column_names: Iterable of value column names (one INTEGER column each)
     """
     conn = None
     try:
@@ -21,8 +21,8 @@ def init_telemetry_database(db_path: str, registers: dict):
         cursor = conn.cursor()
         
         columns = ["timestamp TEXT PRIMARY KEY"]
-        for reg_name in registers.keys():
-            columns.append(f"{reg_name} INTEGER")
+        for column_name in column_names:
+            columns.append(f"{column_name} INTEGER")
         
         query = f"CREATE TABLE IF NOT EXISTS telemetry ({', '.join(columns)})"
         cursor.execute(query)
@@ -36,13 +36,13 @@ def init_telemetry_database(db_path: str, registers: dict):
             conn.close()
 
 
-def init_hourly_database(db_path: str, registers: dict):
+def init_hourly_database(db_path: str, column_names):
     """
     Initializes the hourly cumulative database with proper schema.
     
     Args:
         db_path: Path to SQLite database file
-        registers: Dictionary of register configurations to create columns
+        column_names: Iterable of counter column names (one INTEGER column each)
     """
     conn = None
     try:
@@ -51,8 +51,8 @@ def init_hourly_database(db_path: str, registers: dict):
         cursor = conn.cursor()
         
         columns = ["timestamp TEXT PRIMARY KEY"]
-        for reg_name in registers.keys():
-            columns.append(f"{reg_name} INTEGER")
+        for column_name in column_names:
+            columns.append(f"{column_name} INTEGER")
         
         query = f"CREATE TABLE IF NOT EXISTS telemetry ({', '.join(columns)})"
         cursor.execute(query)

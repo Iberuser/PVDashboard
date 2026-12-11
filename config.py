@@ -2,13 +2,22 @@ import os
 import logging
 from logging.handlers import RotatingFileHandler
 from dotenv import load_dotenv
+from inverters import create_profile
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
+
+def optional_int_env(name):
+    """Returns the environment variable `name` as int, or None if it is unset or empty."""
+    value = os.environ.get(name, '').strip()
+    return int(value) if value else None
+
+
+INVERTER_TYPE = os.environ.get('INVERTER_TYPE', 'foxess_h3smart')
 INVERTER_IP = os.environ.get('INVERTER_IP', '192.168.1.100')
 PORT = int(os.environ.get('MODBUS_PORT', '502'))
-UNIT_ID = int(os.environ.get('MODBUS_UNIT_ID', '247'))
+INVERTER = create_profile(INVERTER_TYPE, optional_int_env('MODBUS_UNIT_ID'), optional_int_env('MODBUS_METER_UNIT_ID'))
 POLL_INTERVAL = int(os.environ.get('POLL_INTERVAL', '1'))
 FLASK_PORT = int(os.environ.get('FLASK_PORT', '5000'))
 
@@ -23,10 +32,7 @@ DB_TELEMETRY = os.path.join(BASE_DIR, "pv.db")
 DB_HOURLY = os.path.join(BASE_DIR, "pv_hourly.db")
 LOG_FILE = os.path.join(BASE_DIR, "pv_monitor.log")
 
-PV_STRINGS = {
-    "pv1_power": (39279, 1.0, True, 32),
-    "pv2_power": (39281, 1.0, True, 32),
-}
+PV_STRINGS = INVERTER.STRING_KEYS
 PV_SUM_SQL = "(" + " + ".join(f"COALESCE({k}, 0)" for k in PV_STRINGS) + ")"
 
 DEFAULT_STRING_ORIENTATION = (30.0, 0.0)
@@ -64,24 +70,8 @@ def parse_string_orientations(raw_value, string_keys):
 
 PV_STRING_ORIENTATIONS = parse_string_orientations(os.environ.get('PV_STRING_ORIENTATIONS'), list(PV_STRINGS))
 
-REGISTERS = {
-    "battery_soc": (37612, 1.0, False, 16),
-    "battery_power": (39237, 1.0, True, 32),
-    "meter_power": (39168, 1.0, True, 32),
-    "load_combined_power": (39225, 1.0, True, 32),
-    **PV_STRINGS,
-}
-
-HOURLY_REGISTERS = {
-    "pv_total_power": (39601, 0.1, False, 32),
-    "total_charging_capacity": (39605, 0.1, False, 32),
-    "total_discharge_power": (39609, 0.1, False, 32),
-    "total_power_of_feeder_network": (39613, 0.1, False, 32),
-    "total_power_taken": (39617, 0.1, False, 32),
-    "total_power_output": (39621, 0.1, False, 32),
-    "total_power_enter": (39625, 0.1, False, 32),
-    "total_power_load": (39629, 0.1, False, 32),
-}
+TELEMETRY_COLUMNS = INVERTER.live_keys
+HOURLY_COLUMNS = INVERTER.HOURLY_KEYS
 
 
 def setup_logging(log_level=logging.INFO):
