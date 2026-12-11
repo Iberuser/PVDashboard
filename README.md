@@ -12,6 +12,8 @@ Real-time solar inverter monitoring system via Modbus TCP. Supports various inve
 - **Historical charts** - Telemetry visualization with Plotly (scatter/line charts)
 - **Production Forecast** - Based on historic data and weather forecasts
 
+<img width="990" height="684" alt="Screenshot 2026-12-11 143134" src="https://github.com/user-attachments/assets/33bb18e1-8c5a-4bb3-a7ad-2ffc1a5782e4" />
+
 ## Tech Stack
 
 - **Backend**: Flask, pymodbus, pandas, plotly
