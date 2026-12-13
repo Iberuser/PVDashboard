@@ -14,6 +14,13 @@ Real-time solar inverter monitoring system via Modbus TCP. Supports various inve
 
 <img width="990" height="684" alt="Screenshot 2026-12-11 143134" src="https://github.com/user-attachments/assets/33bb18e1-8c5a-4bb3-a7ad-2ffc1a5782e4" />
 
+## Limitations
+
+- Supports only 2 inverters at the moment (see Inverter Profiles below). However, new profiles can be added in a modular
+  way.
+- Requires direct access to the inverters TCP Modbus interface.
+- Uses "DWD ICON SEAMLESS" as weather model. Works globally but may be inaccurate.
+
 ## Tech Stack
 
 - **Backend**: Flask, pymodbus, pandas, plotly
@@ -71,6 +78,7 @@ your shell, or pass them to Docker.
 | `MODBUS_UNIT_ID`         | profile default   | Modbus device ID (FoxESS: `247`, Fronius: `1`)                                      |
 | `MODBUS_METER_UNIT_ID`   | `200`             | Smart Meter device ID (Fronius only)                                                |
 | `POLL_INTERVAL`          | `1`               | Data polling interval in seconds                                                    |
+| `LANGUAGE`               | `en`              | UI language (`en`, `de`)                                                            |
 | `GRID_OUT_OFFSET`        | `0`               | Cumulative grid-export counter baseline (kWh)                                       |
 | `GRID_IN_OFFSET`         | `0`               | Cumulative grid-import counter baseline (kWh)                                       |
 | `PV_STRING_ORIENTATIONS` | `30/0` per string | Panel `tilt/azimuth` per PV string for the forecast (azimuth 0 = south, -90 = east) |

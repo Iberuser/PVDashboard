@@ -198,10 +198,43 @@ function updateDailyStats() {
         .catch(error => console.error("Fehler beim Abrufen der Tagesstatistik:", error));
 }
 
-function updateStatusBadge(connected) {
+/**
+ * Returns markup referencing a symbol from the inline SVG sprite in index.html.
+ *
+ * @param {string} symbolId   ID of the <symbol> to reference.
+ * @param {string} className  CSS classes applied to the <svg> element.
+ */
+function spriteSvg(symbolId, className) {
+    return `<svg class="${className}"><use href="#${symbolId}"/></svg>`;
+}
+
+/**
+ * Renders the connectivity chain "browser -- server -- inverter" in the status badge.
+ * Each link is shown as intact or broken. If the server is unreachable, the inverter
+ * link is shown as unknown, since its state cannot be determined.
+ *
+ * @param {boolean} serverReachable  Whether the /api/live request succeeded.
+ * @param {boolean} inverterConnected Whether the server reports an inverter connection.
+ */
+function updateStatusBadge(serverReachable, inverterConnected) {
     const statusElement = document.getElementById('status');
-    statusElement.innerText = connected ? "ONLINE" : "OFFLINE";
-    statusElement.className = "status-badge " + (connected ? "status-online" : "status-offline");
+
+    const linkHtml = (state) => spriteSvg(`link-${state}`, `link-${state}`);
+
+    const serverLinkState = serverReachable ? 'up' : 'down';
+    let inverterLinkState = 'unknown';
+    if (serverReachable) {
+        inverterLinkState = inverterConnected ? 'up' : 'down';
+    }
+
+    statusElement.innerHTML =
+        `<span title="Browser">${spriteSvg('icon-laptop', '')}</span>` + linkHtml(serverLinkState) +
+        `<span title="Server">${spriteSvg('icon-server', '')}</span>` + linkHtml(inverterLinkState) +
+        `<span title="Wechselrichter">${spriteSvg('icon-inverter', '')}</span>`;
+
+    const allUp = serverReachable && inverterConnected;
+    statusElement.className = "status-badge " + (allUp ? "status-online" : "status-offline");
+    statusElement.title = allUp ? "Verbunden" : (serverReachable ? "Wechselrichter getrennt" : "Server nicht erreichbar");
 }
 
 /**
@@ -331,7 +364,7 @@ function updateDashboard() {
             const batteryPower = data.battery_power || 0;
             const meterPower = data.meter_power || 0;
 
-            updateStatusBadge(data.connected);
+            updateStatusBadge(true, data.connected);
 
             if (data.connected) {
                 latestLiveSoc = soc;
@@ -342,5 +375,8 @@ function updateDashboard() {
             sankeyChart.setData(computeSankeyLinks(pvPower, loadPower, batteryPower, meterPower));
             pushLiveSample(data.timestamp, pvPower, loadPower, batteryPower, meterPower);
         })
-        .catch(error => console.error("Fehler beim Abrufen der Live-Daten:", error));
+        .catch(error => {
+            updateStatusBadge(false, false);
+            console.error("Fehler beim Abrufen der Live-Daten:", error);
+        });
 }
