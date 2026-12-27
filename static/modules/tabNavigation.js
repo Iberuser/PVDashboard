@@ -3,6 +3,14 @@ let loadedCharts = {verlauf: false, hourly: false};
 const PV_STRING_COLORS = ['#ffd100', '#ffb325', '#fff38a', '#c9a300'];
 
 /**
+ * Display name of a PV string key, e.g. 'pv3_power' → 'PV3'. Falls back to the key itself.
+ */
+function stringLabel(stringKey) {
+    const match = /^pv(\d+)_/.exec(stringKey);
+    return match ? 'PV' + match[1] : stringKey;
+}
+
+/**
  * Builds a vertical red-yellow-green gradient for the battery SOC series.
  *
  * Special cases:
@@ -89,7 +97,7 @@ function powerSeries(label, color) {
 function telemetryOpts(container, pvStrings) {
     const pvSeries = pvStrings
         ? pvStrings.map((stringName, index) =>
-            powerSeries('PV' + (index + 1), PV_STRING_COLORS[index % PV_STRING_COLORS.length]))
+            powerSeries(stringLabel(stringName), PV_STRING_COLORS[index % PV_STRING_COLORS.length]))
         : [powerSeries('PV', '#ffd100')];
 
     return {
@@ -446,22 +454,60 @@ function loadHourlyChart() {
 
 
 /**
+ * Opens or closes the "Mehr" dropdown menu (only visible on small screens).
+ * Clicking anywhere outside the dropdown closes it again.
+ */
+function toggleTabMenu(evt) {
+    evt.stopPropagation();
+    const menu = document.getElementById('tab-menu');
+    const isOpen = menu.classList.toggle('open');
+    document.getElementById('tab-more').setAttribute('aria-expanded', isOpen);
+}
+
+document.addEventListener('click', event => {
+    const menu = document.getElementById('tab-menu');
+    if (!menu || event.target.closest('.tab-dropdown')) {
+        return;
+    }
+    menu.classList.remove('open');
+    document.getElementById('tab-more').setAttribute('aria-expanded', 'false');
+});
+
+/**
  * Activates the given tab and lazily loads its chart on first visit.
  *
  * Special cases:
+ * - All buttons with a matching data-tab are marked active, since secondary
+ *   tabs exist both in the tab row and in the mobile "Mehr" menu.
+ * - If a menu tab is active, the "Mehr" button is marked active and shows that
+ *   tab's name; otherwise it falls back to "Mehr".
+ * - The dropdown menu is closed after every tab change.
  * - The telemetry chart is created on the next animation frame so the tab
  *   is visible and has a measurable width.
  * - Charts already loaded are not reloaded.
+ * - On large screens the settings open as a drawer above the current tab instead (see settings.js).
  *
- * @param {Event} evt    Click event of the tab button.
+ * @param {?Event} evt   Click event of the tab button (unused, may be null).
  * @param {string} tabId Id of the tab content element to show.
  */
 function openTab(evt, tabId) {
+    if (tabId === 'tab-settings' && isSettingsDrawerLayout()) {
+        openSettingsDrawer();
+        return;
+    }
+
     document.querySelectorAll('.tab-content').forEach(element => element.classList.remove('active'));
-    document.querySelectorAll('.tab-btn').forEach(element => element.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(element => {
+        element.classList.toggle('active', element.dataset.tab === tabId);
+    });
 
     document.getElementById(tabId).classList.add('active');
-    evt.currentTarget.classList.add('active');
+
+    const menuButton = document.querySelector(`#tab-menu [data-tab="${tabId}"]`);
+    document.getElementById('tab-more').classList.toggle('active', Boolean(menuButton));
+    document.getElementById('tab-more-label').textContent = menuButton ? menuButton.textContent.trim() : 'Mehr';
+    document.getElementById('tab-menu').classList.remove('open');
+    document.getElementById('tab-more').setAttribute('aria-expanded', 'false');
 
     if (tabId === 'tab-verlauf' && !loadedCharts.verlauf) {
         requestAnimationFrame(() => {

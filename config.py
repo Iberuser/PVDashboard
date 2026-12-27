@@ -1,32 +1,26 @@
 import os
 import logging
 from logging.handlers import RotatingFileHandler
-from dotenv import load_dotenv
-from inverters import create_profile
+from inverters import PROFILES, create_profile
+import settings
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-
-def optional_int_env(name):
-    """Returns the environment variable `name` as int, or None if it is unset or empty."""
-    value = os.environ.get(name, '').strip()
-    return int(value) if value else None
-
-
-INVERTER_TYPE = os.environ.get('INVERTER_TYPE', 'foxess_h3smart')
-INVERTER_IP = os.environ.get('INVERTER_IP', '192.168.1.100')
-PORT = int(os.environ.get('MODBUS_PORT', '502'))
-INVERTER = create_profile(INVERTER_TYPE, optional_int_env('MODBUS_UNIT_ID'), optional_int_env('MODBUS_METER_UNIT_ID'))
-POLL_INTERVAL = int(os.environ.get('POLL_INTERVAL', '1'))
-FLASK_PORT = int(os.environ.get('FLASK_PORT', '5000'))
-
-GRID_OUT_OFFSET = float(os.environ.get('GRID_OUT_OFFSET', '0'))
-GRID_IN_OFFSET = float(os.environ.get('GRID_IN_OFFSET', '0'))
-BATTERY_CAPACITY_KWH = float(os.environ.get('BATTERY_CAPACITY_KWH', '0'))
-BATTERY_ROUNDTRIP_EFFICIENCY = float(os.environ.get('BATTERY_ROUNDTRIP_EFFICIENCY', '1.0'))
-WEATHER_LAT = float(os.environ.get('WEATHER_LAT', '50.0000'))
-WEATHER_LON = float(os.environ.get('WEATHER_LON', '7.000'))
+# Inverter settings and enabled PV strings are read once at startup; changing them requires a restart
+# (see settings.SCHEMA "restart")
+_startup_settings = settings.load()
+STARTUP_INVERTER_SETTINGS = _startup_settings["inverter"]
+INVERTER_TYPE = STARTUP_INVERTER_SETTINGS["type"]
+INVERTER_IP = STARTUP_INVERTER_SETTINGS["ip"]
+PORT = STARTUP_INVERTER_SETTINGS["port"] or settings.DEFAULT_MODBUS_PORT
+INVERTER = create_profile(
+    INVERTER_TYPE,
+    STARTUP_INVERTER_SETTINGS["unit_id"],
+    STARTUP_INVERTER_SETTINGS["meter_unit_id"],
+    settings.enabled_string_keys(PROFILES[INVERTER_TYPE].AVAILABLE_STRING_KEYS,
+                                 _startup_settings["pv"]["string_orientations"]),
+)
+POLL_INTERVAL = STARTUP_INVERTER_SETTINGS["poll_interval"]
 
 DB_TELEMETRY = os.path.join(BASE_DIR, "pv.db")
 DB_HOURLY = os.path.join(BASE_DIR, "pv_hourly.db")
@@ -38,37 +32,27 @@ PV_SUM_SQL = "(" + " + ".join(f"COALESCE({k}, 0)" for k in PV_STRINGS) + ")"
 DEFAULT_STRING_ORIENTATION = (30.0, 0.0)
 
 
-def parse_string_orientations(raw_value, string_keys):
+def string_orientations(stored_orientations, available_keys=INVERTER.AVAILABLE_STRING_KEYS, string_keys=PV_STRINGS):
     """
-    Parses PV string orientations from a "tilt/azimuth,tilt/azimuth" string (degrees, Open-Meteo convention:
-    azimuth 0 = south, -90 = east, 90 = west), one entry per PV string in the order of string_keys.
+    Returns the orientation of every running PV string (string_keys), taken from the stored orientations
+    (list of {'tilt', 'azimuth', 'enabled'} in degrees, Open-Meteo convention: azimuth 0 = south,
+    -90 = east, 90 = west), which are matched to available_keys by position.
 
-    Returns a list of {'key', 'tilt', 'azimuth'} dicts with one entry per string key.
+    Returns a list of {'key', 'tilt', 'azimuth'} dicts with exactly one entry per string key.
     Special cases:
-    - Missing or malformed entries fall back to DEFAULT_STRING_ORIENTATION (a warning is logged).
-    - Surplus entries beyond the number of strings are ignored.
+    - Strings without a stored entry get DEFAULT_STRING_ORIENTATION.
+    - Stored entries of inputs that are not running are ignored.
     """
-    entries = [entry.strip() for entry in (raw_value or "").split(",") if entry.strip()]
     orientations = []
-
-    for index, string_key in enumerate(string_keys):
+    for string_key in string_keys:
+        index = available_keys.index(string_key)
         tilt, azimuth = DEFAULT_STRING_ORIENTATION
-
-        if index < len(entries):
-            try:
-                tilt_text, azimuth_text = entries[index].split("/")
-                tilt, azimuth = float(tilt_text), float(azimuth_text)
-            except ValueError:
-                logging.getLogger(__name__).warning(
-                    f"Invalid PV_STRING_ORIENTATIONS entry '{entries[index]}', using default {DEFAULT_STRING_ORIENTATION}"
-                )
-
+        if index < len(stored_orientations):
+            tilt = stored_orientations[index]["tilt"]
+            azimuth = stored_orientations[index]["azimuth"]
         orientations.append({"key": string_key, "tilt": tilt, "azimuth": azimuth})
-
     return orientations
 
-
-PV_STRING_ORIENTATIONS = parse_string_orientations(os.environ.get('PV_STRING_ORIENTATIONS'), list(PV_STRINGS))
 
 TELEMETRY_COLUMNS = INVERTER.live_keys
 HOURLY_COLUMNS = INVERTER.HOURLY_KEYS

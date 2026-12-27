@@ -9,6 +9,8 @@ logger = logging.getLogger(__name__)
 def init_telemetry_database(db_path: str, column_names):
     """
     Initializes the telemetry database with proper schema.
+    Columns missing in an existing table (e.g. a newly enabled PV string) are added; existing rows get NULL there.
+    Columns no longer in column_names are kept, so the history of disabled strings is preserved.
     
     Args:
         db_path: Path to SQLite database file
@@ -26,6 +28,12 @@ def init_telemetry_database(db_path: str, column_names):
         
         query = f"CREATE TABLE IF NOT EXISTS telemetry ({', '.join(columns)})"
         cursor.execute(query)
+
+        existing_columns = {row[1] for row in cursor.execute("PRAGMA table_info(telemetry)")}
+        for column_name in column_names:
+            if column_name not in existing_columns:
+                cursor.execute(f"ALTER TABLE telemetry ADD COLUMN {column_name} INTEGER")
+                logger.info(f"Added column '{column_name}' to '{db_path}'")
         conn.commit()
         logger.info(f"Database '{db_path}' initialized successfully")
     except Exception as e:

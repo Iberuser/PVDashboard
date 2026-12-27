@@ -11,11 +11,13 @@ package-lock.json
 
 #execution data
 pv.db*
-pv_hourly.db*
+pv_*.db*
 pv_monitor.log*
 
 #private assets (personal hardware photos)
 static/images/
 
-#environment config
+#user config
+settings.json
+.settings-*.json
 .env

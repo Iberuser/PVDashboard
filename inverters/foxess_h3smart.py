@@ -5,14 +5,15 @@ from inverters.base import InverterProfile, LIVE_BASE_KEYS
 STRING_REGISTERS = {
     "pv1_power": (39279, 1.0, True, 32),
     "pv2_power": (39281, 1.0, True, 32),
+    "pv3_power": (39283, 1.0, True, 32),
+    "pv4_power": (39285, 1.0, True, 32),
 }
 
-LIVE_REGISTERS = {
+BASE_LIVE_REGISTERS = {
     "battery_soc": (37612, 1.0, False, 16),
     "battery_power": (39237, 1.0, True, 32),
     "meter_power": (39168, 1.0, True, 32),
     "load_combined_power": (39225, 1.0, True, 32),
-    **STRING_REGISTERS,
 }
 
 # The counter registers have a resolution of 0.01 kWh. Scaling by 0.1 and truncating to int
@@ -28,18 +29,27 @@ COUNTER_REGISTERS = {
     "total_power_load": (39629, 0.1, False, 32),
 }
 
-assert tuple(LIVE_REGISTERS) == LIVE_BASE_KEYS + tuple(STRING_REGISTERS)
+assert tuple(BASE_LIVE_REGISTERS) == LIVE_BASE_KEYS
 
 
 class FoxessH3Smart(InverterProfile):
-    """FoxESS H3 Smart (new 39xxx holding register map), single Modbus unit id."""
+    """FoxESS H3 Smart (new 39xxx holding register map), single Modbus unit id, up to 4 PV inputs."""
 
+    DISPLAY_NAME = "FoxESS H3 Smart"
     DEFAULT_UNIT_ID = 247
-    STRING_KEYS = tuple(STRING_REGISTERS)
+    AVAILABLE_STRING_KEYS = tuple(STRING_REGISTERS)
     HOURLY_KEYS = tuple(COUNTER_REGISTERS)
 
+    def __init__(self, unit_id: int = None, meter_unit_id: int = None, enabled_strings=None):
+        super().__init__(unit_id, meter_unit_id, enabled_strings)
+        # Only enabled inputs are polled
+        self.live_registers = {
+            **BASE_LIVE_REGISTERS,
+            **{key: STRING_REGISTERS[key] for key in self.STRING_KEYS},
+        }
+
     def read_live(self, client) -> dict:
-        return read_all_registers(client, LIVE_REGISTERS, self.unit_id)
+        return read_all_registers(client, self.live_registers, self.unit_id)
 
     def read_counters(self, client) -> dict:
         """

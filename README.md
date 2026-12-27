@@ -34,22 +34,42 @@ Real-time solar inverter monitoring system via Modbus TCP. Supports various inve
 # Install dependencies
 pip install -r requirements.txt
 
-# Copy and edit environment configuration
-cp .env.example .env
-# Edit .env with your inverter IP, port, and calibration offsets
-
 # Run the dashboard
 python app.py
 ```
 
-Access the dashboard at `http://<your-pi-ip>:5000`
+Open `http://<your-pi-ip>:5000`. On the first start the settings tab opens automatically and marks the required fields
+(inverter IP and location). After saving, the app restarts and starts polling.
+
+### Running as a systemd service
+
+Restarts triggered from the settings tab exit the process and rely on systemd to start it again:
+
+```ini
+# /etc/systemd/system/pv-dashboard.service
+[Unit]
+Description=PV Monitoring Dashboard
+After=network-online.target
+
+[Service]
+WorkingDirectory=/path/to/PV
+ExecStart=/usr/bin/python3 app.py --port 5000
+Restart=always
+User=pi
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Without systemd (e.g. started from a terminal) the app replaces its own process instead.
 
 ## Project Structure
 
 ```
 PV/
 ├── app.py                  # Flask web application
-├── config.py               # Centralized configuration
+├── config.py               # Paths, inverter profile and logging setup
+├── settings.py             # Settings schema, validation and settings.json storage
 ├── modbus_client.py        # Unified Modbus reading logic
 ├── inverters/              # Inverter profiles: one file per inverter + shared base
 ├── tests/                  # Unit tests (python -m unittest discover -s tests)
@@ -59,29 +79,27 @@ PV/
 ├── importer.py             # Standalone telemetry importer
 ├── import-hourly.py        # Hourly cumulative data importer
 ├── requirements.txt        # Python dependencies
-├── .env.example            # Environment variable template
 ├── static/                 # Frontend: app.js entry point, style.css, modules/ (one JS module per feature)
 ├── templates/              # HTML template
-└── pv.db, pv_hourly.db, pv_monitor.log   # Auto-created at runtime
+└── pv.db, pv_hourly.db, pv_monitor.log, settings.json   # Auto-created at runtime
 ```
 
 ## Configuration
 
-All settings are read from environment variables (see `.env.example`). You can set them in a `.env` file, export them in
-your shell, or pass them to Docker.
+All settings are edited in the settings tab and stored in `settings.json` (git-ignored). Only the HTTP port is set at
+startup: `python app.py --port 8080`, or the `FLASK_PORT` environment variable (default `5000`).
 
-| Variable                 | Default           | Description                                                                         |
-|--------------------------|-------------------|-------------------------------------------------------------------------------------|
-| `INVERTER_TYPE`          | `foxess_h3smart`  | Inverter profile, currently `foxess_h3smart` or `fronius_gen24` (not tested yet)    |
-| `INVERTER_IP`            | `192.168.1.100`   | IP address of your inverter                                                         |
-| `MODBUS_PORT`            | `502`             | Modbus TCP port                                                                     |
-| `MODBUS_UNIT_ID`         | profile default   | Modbus device ID (FoxESS: `247`, Fronius: `1`)                                      |
-| `MODBUS_METER_UNIT_ID`   | `200`             | Smart Meter device ID (Fronius only)                                                |
-| `POLL_INTERVAL`          | `1`               | Data polling interval in seconds                                                    |
-| `LANGUAGE`               | `en`              | UI language (`en`, `de`)                                                            |
-| `GRID_OUT_OFFSET`        | `0`               | Cumulative grid-export counter baseline (kWh)                                       |
-| `GRID_IN_OFFSET`         | `0`               | Cumulative grid-import counter baseline (kWh)                                       |
-| `PV_STRING_ORIENTATIONS` | `30/0` per string | Panel `tilt/azimuth` per PV string for the forecast (azimuth 0 = south, -90 = east) |
+| Section    | Settings                                                                                         | Applied       |
+|------------|--------------------------------------------------------------------------------------------------|---------------|
+| Inverter   | Type (`foxess_h3smart`, `fronius_gen24`), IP, Modbus port, unit ID, meter unit ID, poll interval | After restart |
+| Battery    | Usable capacity (kWh), round-trip efficiency                                                     | Immediately   |
+| Grid       | Export / import counter offsets (kWh), can be taken from the current counters                    | Immediately   |
+| Location   | Latitude / longitude for the weather forecast                                                    | Immediately   |
+| PV strings | Tilt / azimuth per string (azimuth 0 = south, -90 = east, 90 = west)                             | Immediately   |
+| Tariffs    | Import price and feed-in tariff in ct/kWh                                                        | Immediately   |
+
+Changes that need a restart show a "restart now" button. Changing the inverter type archives the current databases as
+`pv_<old type>_<timestamp>.db` / `pv_hourly_<old type>_<timestamp>.db` and starts a new history.
 
 ## Database Schema
 

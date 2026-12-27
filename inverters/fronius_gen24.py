@@ -25,7 +25,6 @@ METER_INT_SF_MODEL_ID = 203
 # "float" SunSpec mode, battery and Smart Meter. prepare() replaces them with discovered addresses.
 DEFAULT_INVERTER_MODEL_ADDRESSES = {MPPT_MODEL_ID: 40263, STORAGE_MODEL_ID: 40353}
 DEFAULT_METER_MODEL_ADDRESSES = {METER_FLOAT_MODEL_ID: 40069}
-DEFAULT_METER_UNIT_ID = 200
 
 # Model 160 (multiple MPPT, always int + scale factor). Offsets are relative to the data start.
 # Gen24 module order: 1 = PV string 1, 2 = PV string 2, 3 = battery charge, 4 = battery discharge.
@@ -204,11 +203,13 @@ class FroniusGen24(InverterProfile):
     Model addresses default to the known float layout and are refined by discovery on connect.
     """
 
+    DISPLAY_NAME = "Fronius Gen24"
     DEFAULT_UNIT_ID = 1
-    STRING_KEYS = ("pv1_power", "pv2_power")
+    DEFAULT_METER_UNIT_ID = 200
+    AVAILABLE_STRING_KEYS = ("pv1_power", "pv2_power")
 
-    def __init__(self, unit_id: int = None, meter_unit_id: int = None):
-        super().__init__(unit_id, DEFAULT_METER_UNIT_ID if meter_unit_id is None else meter_unit_id)
+    def __init__(self, unit_id: int = None, meter_unit_id: int = None, enabled_strings=None):
+        super().__init__(unit_id, meter_unit_id, enabled_strings)
         self.inverter_models = dict(DEFAULT_INVERTER_MODEL_ADDRESSES)
         self.meter_models = dict(DEFAULT_METER_MODEL_ADDRESSES)
         self.models_discovered = False
@@ -253,7 +254,8 @@ class FroniusGen24(InverterProfile):
         storage_data = self._read_model_data(client, self.unit_id, self.inverter_models[STORAGE_MODEL_ID], STORAGE_READ_LENGTH)
         soc = None if storage_data is None else decode_storage_soc(storage_data)
         meter_power, _, _ = self._read_meter(client)
-        return build_live_sample(modules, soc, meter_power)
+        # Both MPPT modules are always read; load_combined_power stays based on the full PV power
+        return self.restrict_to_live_keys(build_live_sample(modules, soc, meter_power))
 
     def read_counters(self, client) -> dict:
         modules = self._read_mppt_modules(client)

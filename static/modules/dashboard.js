@@ -232,6 +232,8 @@ function updateStatusBadge(serverReachable, inverterConnected) {
         `<span title="Server">${spriteSvg('icon-server', '')}</span>` + linkHtml(inverterLinkState) +
         `<span title="Wechselrichter">${spriteSvg('icon-inverter', '')}</span>`;
 
+    document.dispatchEvent(new CustomEvent('server-reachability', {detail: {serverReachable}}));
+
     const allUp = serverReachable && inverterConnected;
     statusElement.className = "status-badge " + (allUp ? "status-online" : "status-offline");
     statusElement.title = allUp ? "Verbunden" : (serverReachable ? "Wechselrichter getrennt" : "Server nicht erreichbar");

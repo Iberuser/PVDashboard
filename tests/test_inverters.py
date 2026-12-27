@@ -162,6 +162,8 @@ class FoxessRegressionTests(unittest.TestCase):
             39225: uint32_words(450),          # load 450 W
             39279: uint32_words(1000),         # pv1
             39281: uint32_words(850),          # pv2
+            39283: uint32_words(300),          # pv3
+            39285: uint32_words(0),            # pv4
         }
         for address, words in live_values.items():
             for index, word in enumerate(words):
@@ -172,11 +174,24 @@ class FoxessRegressionTests(unittest.TestCase):
         return FakeModbusClient({247: registers})
 
     def test_live_values_unchanged(self):
-        sample = FoxessH3Smart().read_live(self.build_client())
+        sample = FoxessH3Smart(enabled_strings=("pv1_power", "pv2_power")).read_live(self.build_client())
         self.assertEqual(sample, {
             "battery_soc": 58, "battery_power": -200, "meter_power": 1200,
             "load_combined_power": 450, "pv1_power": 1000, "pv2_power": 850,
         })
+
+    def test_all_four_inputs_by_default(self):
+        profile = FoxessH3Smart()
+        self.assertEqual(profile.STRING_KEYS, ("pv1_power", "pv2_power", "pv3_power", "pv4_power"))
+        sample = profile.read_live(self.build_client())
+        self.assertEqual((sample["pv3_power"], sample["pv4_power"]), (300, 0))
+
+    def test_enabled_subset_keeps_input_order(self):
+        profile = FoxessH3Smart(enabled_strings=("pv3_power", "pv1_power", "unknown"))
+        self.assertEqual(profile.STRING_KEYS, ("pv1_power", "pv3_power"))
+        sample = profile.read_live(self.build_client())
+        self.assertEqual(list(sample), list(profile.live_keys))
+        self.assertEqual(sample["pv3_power"], 300)
 
     def test_counters_stored_in_tenth_kwh(self):
         counters = FoxessH3Smart().read_counters(self.build_client())
@@ -229,6 +244,12 @@ class FroniusTests(unittest.TestCase):
         sample = FroniusGen24().read_live(client)
         self.assertEqual((sample["pv1_power"], sample["pv2_power"], sample["battery_power"]), (0, 0, 0))
         self.assertEqual(sample["load_combined_power"], 250)
+
+    def test_disabled_string_dropped_but_counted_in_load(self):
+        client, _, _ = build_fronius_device(self.MODULES, import_power_w=-1200.0)
+        sample = FroniusGen24(enabled_strings=("pv1_power",)).read_live(client)
+        self.assertNotIn("pv2_power", sample)
+        self.assertEqual(sample["load_combined_power"], 800)
 
     def test_missing_battery_modules_fail_sample(self):
         client, _, _ = build_fronius_device(self.MODULES[:2])

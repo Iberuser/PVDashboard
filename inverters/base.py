@@ -61,21 +61,35 @@ class InverterProfile:
     Base class for one inverter family. A profile hides all vendor specifics (register map,
     decoding, unit ids, signs, units) and delivers normalized values to the rest of the app.
 
-    Subclasses must set STRING_KEYS and HOURLY_KEYS and implement read_live() and read_counters().
+    Subclasses must set AVAILABLE_STRING_KEYS (every PV input of the device, in input order) and HOURLY_KEYS
+    and implement read_live() and read_counters().
     """
 
+    DISPLAY_NAME = ""
     DEFAULT_UNIT_ID = 1
-    STRING_KEYS = ()
+    # Unit id of a separate smart meter; None for devices that read the meter through the inverter unit
+    DEFAULT_METER_UNIT_ID = None
+    AVAILABLE_STRING_KEYS = ()
     HOURLY_KEYS = REQUIRED_HOURLY_KEYS
 
-    def __init__(self, unit_id: int = None, meter_unit_id: int = None):
+    def __init__(self, unit_id: int = None, meter_unit_id: int = None, enabled_strings=None):
+        """
+        enabled_strings: iterable of string keys that are actually wired; None enables all available inputs.
+        Unknown keys are ignored. STRING_KEYS keeps the input order of AVAILABLE_STRING_KEYS.
+        """
         self.unit_id = self.DEFAULT_UNIT_ID if unit_id is None else unit_id
-        self.meter_unit_id = meter_unit_id
+        self.meter_unit_id = self.DEFAULT_METER_UNIT_ID if meter_unit_id is None else meter_unit_id
+        enabled = set(self.AVAILABLE_STRING_KEYS if enabled_strings is None else enabled_strings)
+        self.STRING_KEYS = tuple(key for key in self.AVAILABLE_STRING_KEYS if key in enabled)
 
     @property
     def live_keys(self) -> tuple:
-        """All telemetry columns produced by read_live(): the base keys plus one key per PV string."""
+        """All telemetry columns produced by read_live(): the base keys plus one key per enabled PV string."""
         return LIVE_BASE_KEYS + tuple(self.STRING_KEYS)
+
+    def restrict_to_live_keys(self, sample: dict) -> dict:
+        """Drops values of disabled PV strings from a sample that contains all available inputs."""
+        return {key: sample.get(key) for key in self.live_keys}
 
     def prepare(self, client) -> None:
         """Hook called after every successful connect, e.g. for register discovery. Default: no-op."""

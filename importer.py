@@ -9,7 +9,7 @@ from database import init_telemetry_database, save_telemetry
 setup_logging()
 logger = logging.getLogger(__name__)
 
-# when using the frontend on data generated with this script, match this to .env's POLL_INTERVAL for correct calculations
+# when using the frontend on data generated with this script, match this to the poll interval setting for correct calculations
 POLLING_INTERVAL = 3
 
 

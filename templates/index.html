@@ -14,6 +14,8 @@
         window.BATTERY_CAPACITY_KWH = {{ battery_capacity_kwh | tojson }};
         window.BATTERY_ROUNDTRIP_EFFICIENCY = {{ battery_roundtrip_efficiency | tojson }};
         window.PV_STRING_ORIENTATIONS = {{ pv_string_orientations | tojson }};
+        window.SETUP_REQUIRED = {{ setup_required | tojson }};
+        window.SETTINGS_STATE = {{ settings_state | tojson }};
     </script>
     <script src="{{ url_for('static', filename='modules/uplotUtils.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/tabNavigation.js') }}"></script>
@@ -22,6 +24,7 @@
     <script src="{{ url_for('static', filename='modules/weatherCard.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/weatherChart.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/dashboard.js') }}"></script>
+    <script src="{{ url_for('static', filename='modules/settings.js') }}"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
 </head>
 <body>
@@ -44,14 +47,85 @@
         <symbol id="link-unknown" viewBox="0 0 24 24">
             <path d="M2 12h20" stroke-dasharray="2 4"/>
         </symbol>
+        <symbol id="icon-monitoring" viewBox="0 0 24 24">
+            <path d="M3 12h4l3-8 4 16 3-8h4"/>
+        </symbol>
+        <symbol id="icon-history" viewBox="0 0 24 24">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3"/>
+        </symbol>
+        <symbol id="icon-average" viewBox="0 0 24 24">
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>
+        </symbol>
+        <symbol id="icon-chevron" viewBox="0 0 24 24">
+            <path d="m6 9 6 6 6-6"/>
+        </symbol>
+        <symbol id="icon-gear" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+        </symbol>
+        <symbol id="icon-solar-panel" viewBox="0 0 24 24">
+            <path d="M4 4h16l2 10H2zM3 9h18M9.3 4l-.6 10M14.7 4l.6 10M12 14v4M8 21h8M12 18v3"/>
+        </symbol>
+        <symbol id="icon-battery" viewBox="0 0 24 24">
+            <path d="M8 4h8a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM10 2h4M13 8l-2.5 4.5h3L11 17"/>
+        </symbol>
+        <symbol id="icon-grid-meter" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 7v5l3 2M8 17h8"/>
+        </symbol>
+        <symbol id="icon-location" viewBox="0 0 24 24">
+            <path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"/>
+            <circle cx="12" cy="9.5" r="2.5"/>
+        </symbol>
+        <symbol id="icon-euro" viewBox="0 0 24 24">
+            <path d="M18 6.5A7 7 0 0 0 7 12a7 7 0 0 0 11 5.5M4 10h10M4 14h10"/>
+        </symbol>
+        <symbol id="icon-wifi" viewBox="0 0 24 24">
+            <path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01"/>
+        </symbol>
+        <symbol id="icon-refresh" viewBox="0 0 24 24">
+            <path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/>
+        </symbol>
+        <symbol id="icon-alert" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 8v5M12 16h.01"/>
+        </symbol>
+        <symbol id="icon-close" viewBox="0 0 24 24">
+            <path d="M6 6l12 12M18 6 6 18"/>
+        </symbol>
     </svg>
 
-    <div class="tabs">
-        <button class="tab-btn active" onclick="openTab(event, 'tab-live')">Monitoring</button>
-        <button class="tab-btn" onclick="openTab(event, 'tab-verlauf')">Historie</button>
-        <button class="tab-btn" onclick="openTab(event, 'tab-hourly')">Durchschnittswerte</button>
+    <nav class="tabs">
+        <button class="tab-btn active" data-tab="tab-live" onclick="openTab(event, 'tab-live')">
+            <svg><use href="#icon-monitoring"/></svg>Monitoring
+        </button>
+        <button class="tab-btn tab-secondary" data-tab="tab-verlauf" onclick="openTab(event, 'tab-verlauf')">
+            <svg><use href="#icon-history"/></svg>Historie
+        </button>
+        <button class="tab-btn tab-secondary" data-tab="tab-hourly" onclick="openTab(event, 'tab-hourly')">
+            <svg><use href="#icon-average"/></svg>Durchschnitte
+        </button>
+        <div class="tab-dropdown">
+            <button id="tab-more" class="tab-btn" onclick="toggleTabMenu(event)" aria-haspopup="true" aria-expanded="false">
+                <span id="tab-more-label">Mehr</span><svg><use href="#icon-chevron"/></svg>
+            </button>
+            <div id="tab-menu" class="tab-menu">
+                <button class="tab-btn" data-tab="tab-verlauf" onclick="openTab(event, 'tab-verlauf')">
+                    <svg><use href="#icon-history"/></svg>Historie
+                </button>
+                <button class="tab-btn" data-tab="tab-hourly" onclick="openTab(event, 'tab-hourly')">
+                    <svg><use href="#icon-average"/></svg>Durchschnitte
+                </button>
+                <button class="tab-btn" data-tab="tab-settings" onclick="openTab(event, 'tab-settings')">
+                    <svg><use href="#icon-gear"/></svg>Einstellungen
+                </button>
+            </div>
+        </div>
         <span id="status" class="status-badge status-offline">VERBINDUNG...</span>
-    </div>
+        <button class="tab-btn tab-settings tab-secondary" data-tab="tab-settings" onclick="openTab(event, 'tab-settings')" title="Einstellungen" aria-label="Einstellungen">
+            <svg><use href="#icon-gear"/></svg>
+        </button>
+    </nav>
 
     <div id="tab-live" class="tab-content active">
         <div id="left">
@@ -167,6 +241,12 @@
     <div id="tab-hourly" class="tab-content">
         <div id="chart-hourly" class="chart-box"></div>
     </div>
+
+    {# On small screens a regular tab, on larger screens a drawer from the right (see style.css) #}
+    <div id="tab-settings" class="tab-content settings-panel">
+        {% include 'settings_panel.html' %}
+    </div>
+    <div class="settings-backdrop" onclick="closeSettingsDrawer()"></div>
 
 </body>
 </html>

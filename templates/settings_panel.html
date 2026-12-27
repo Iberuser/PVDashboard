@@ -1,0 +1,142 @@
+{# Settings form, rendered from settings.SCHEMA. Behavior lives in static/modules/settings.js. #}
+{% set section_icons = {
+    'inverter': 'icon-inverter',
+    'pv': 'icon-solar-panel',
+    'battery': 'icon-battery',
+    'grid': 'icon-grid-meter',
+    'location': 'icon-location',
+    'tariffs': 'icon-euro',
+} %}
+
+{% macro settings_input(name, field, value) %}
+    {% set input_id = 'setting-' ~ name | replace('.', '-') %}
+    <div class="settings-input">
+        {% if field.type == 'choice' %}
+            <select id="{{ input_id }}" name="{{ name }}">
+                {% for choice in field.choices %}
+                    <option value="{{ choice }}"{% if choice == value %} selected{% endif %}>
+                        {{- field.choice_labels[choice] if field.choice_labels else choice -}}
+                    </option>
+                {% endfor %}
+            </select>
+        {% elif field.type in ('int', 'float') %}
+            <input id="{{ input_id }}" name="{{ name }}" type="number"
+                   step="{{ field.step or (1 if field.type == 'int' else 'any') }}"
+                   {% if field.min is defined %}min="{{ field.min }}"{% endif %}
+                   {% if field.max is defined %}max="{{ field.max }}"{% endif %}
+                   {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% endif %}
+                   value="{{ value if value is not none else '' }}">
+        {% else %}
+            <input id="{{ input_id }}" name="{{ name }}" type="text" value="{{ value if value is not none else '' }}">
+        {% endif %}
+        {% if field.unit %}<span class="settings-unit">{{ field.unit }}</span>{% endif %}
+    </div>
+{% endmacro %}
+
+<form class="settings-form" novalidate>
+    <header class="settings-header">
+        <div>
+            <h2 class="settings-title">Systemeinstellungen</h2>
+            <p class="settings-required-note">Mit <span class="settings-required">*</span> markierte Felder sind Pflichtangaben.</p>
+        </div>
+        <button type="button" class="settings-close" data-action="close" aria-label="Schließen">
+            <svg class="settings-icon"><use href="#icon-close"/></svg>
+        </button>
+    </header>
+
+    {# The setup notice is filled by updateSetupBanner() and takes precedence over the restart notice #}
+    {% set restart_pending = settings_state.restart_required and not settings_state.missing %}
+    <div class="settings-banner{% if restart_pending %} settings-banner-restart{% endif %}"{% if not restart_pending %} hidden{% endif %}>
+        {% if restart_pending %}
+            Einige Änderungen werden erst nach einem Neustart wirksam.
+            <button type="button" class="settings-button settings-button-primary" data-action="restart">Jetzt neu starten</button>
+        {% endif %}
+    </div>
+
+    {% for section in settings_schema %}
+        <details class="settings-section" name="settings-section" data-section="{{ section.key }}"{% if loop.first %} open{% endif %}>
+            <summary class="settings-section-header">
+                <svg class="settings-icon"><use href="#{{ section_icons[section.key] }}"/></svg>
+                <span class="settings-section-heading">
+                    <span class="settings-section-title">{{ section.label }}</span>
+                    <span class="settings-section-summary"></span>
+                </span>
+                <svg class="settings-icon settings-chevron"><use href="#icon-chevron"/></svg>
+            </summary>
+
+            <div class="settings-section-body">
+                {% if section.note %}<p class="settings-description">{{ section.note }}</p>{% endif %}
+                {# Filled by updateSectionWarnings() #}
+                <div class="settings-note" hidden>
+                    <svg class="settings-icon"><use href="#icon-alert"/></svg><span></span>
+                </div>
+
+                {% for field in section.fields %}
+                    {% set name = section.key ~ '.' ~ field.key %}
+                    <div class="settings-field{% if field.half %} is-half{% endif %}"
+                         data-field="{{ name }}" data-label="{{ field.label }}"
+                         {% if field.required %}data-required{% endif %}
+                         {% if field.only_for_types %}data-only-for-types="{{ field.only_for_types | join(',') }}"{% endif %}>
+                        {% if field.type == 'orientations' %}
+                            <div class="settings-orientations">
+                                <div class="settings-orientation-header">
+                                    <span>{{ field.label }}</span><span>Neigung</span><span>Azimut</span>
+                                </div>
+                                {# Rows are cloned from #settings-orientation-row by settings.js #}
+                                <div class="settings-orientation-rows"></div>
+                            </div>
+                        {% else %}
+                            <label class="settings-label" for="setting-{{ name | replace('.', '-') }}">
+                                {{- field.label -}}
+                                {% if field.required %}<span class="settings-required"> *</span>{% endif %}
+                            </label>
+                            {{ settings_input(name, field, settings_values[section.key][field.key]) }}
+                        {% endif %}
+                        {% if field.help %}<div class="settings-help">{{ field.help }}</div>{% endif %}
+                        <div class="settings-error"></div>
+                    </div>
+                {% endfor %}
+
+                {% if section.key == 'inverter' %}
+                    <div class="settings-extra">
+                        <button type="button" class="settings-button settings-button-icon" data-action="test-connection">
+                            <svg class="settings-icon"><use href="#icon-wifi"/></svg><span>Verbindung testen</span>
+                        </button>
+                        <span class="settings-extra-result"></span>
+                    </div>
+                {% elif section.key == 'grid' %}
+                    <div class="settings-extra">
+                        <button type="button" class="settings-button settings-button-icon" data-action="apply-grid-counters">
+                            <svg class="settings-icon"><use href="#icon-refresh"/></svg><span>Aktuelle Zählerstände übernehmen</span>
+                        </button>
+                        <span class="settings-extra-result"></span>
+                    </div>
+                {% endif %}
+            </div>
+        </details>
+    {% endfor %}
+
+    <div class="settings-actions">
+        <button type="submit" class="settings-button settings-button-primary settings-save">Speichern</button>
+        <span class="settings-status"></span>
+    </div>
+    <p class="settings-offline-notice" hidden>Server nicht erreichbar</p>
+</form>
+
+<template id="settings-orientation-row">
+    <div class="settings-orientation-row">
+        <label class="settings-orientation-name">
+            <input type="checkbox" data-orientation="enabled"><span></span>
+        </label>
+        <label class="settings-input">
+            <input type="number" step="any" data-orientation="tilt"
+                   min="{{ orientation_limits.tilt[0] }}" max="{{ orientation_limits.tilt[1] }}">
+            <span class="settings-unit">°</span>
+        </label>
+        <label class="settings-input">
+            <input type="number" step="any" data-orientation="azimuth"
+                   min="{{ orientation_limits.azimuth[0] }}" max="{{ orientation_limits.azimuth[1] }}">
+            <span class="settings-unit">°</span>
+        </label>
+    </div>
+</template>
