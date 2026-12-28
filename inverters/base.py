@@ -91,6 +91,17 @@ class InverterProfile:
         """Drops values of disabled PV strings from a sample that contains all available inputs."""
         return {key: sample.get(key) for key in self.live_keys}
 
+    @classmethod
+    def detect(cls, client):
+        """
+        Checks whether the connected device belongs to this inverter family.
+
+        Returns {'unit_id': int, 'meter_unit_id': int | None} on a match, otherwise None.
+        Must only read registers and reject foreign devices, because the network scan takes the first match.
+        Connection errors propagate. Default: detection not supported (always None).
+        """
+        return None
+
     def prepare(self, client) -> None:
         """Hook called after every successful connect, e.g. for register discovery. Default: no-op."""
 

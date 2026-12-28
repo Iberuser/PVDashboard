@@ -31,6 +31,8 @@ COUNTER_REGISTERS = {
 
 assert tuple(BASE_LIVE_REGISTERS) == LIVE_BASE_KEYS
 
+MAX_BATTERY_SOC = 100
+
 
 class FoxessH3Smart(InverterProfile):
     """FoxESS H3 Smart (new 39xxx holding register map), single Modbus unit id, up to 4 PV inputs."""
@@ -47,6 +49,16 @@ class FoxessH3Smart(InverterProfile):
             **BASE_LIVE_REGISTERS,
             **{key: STRING_REGISTERS[key] for key in self.STRING_KEYS},
         }
+
+    @classmethod
+    def detect(cls, client):
+        """Matches if the default unit id answers all base live registers with a plausible state of charge."""
+        values = read_all_registers(client, BASE_LIVE_REGISTERS, cls.DEFAULT_UNIT_ID)
+        if any(value is None for value in values.values()):
+            return None
+        if not 0 <= values["battery_soc"] <= MAX_BATTERY_SOC:
+            return None
+        return {"unit_id": cls.DEFAULT_UNIT_ID, "meter_unit_id": None}
 
     def read_live(self, client) -> dict:
         return read_all_registers(client, self.live_registers, self.unit_id)

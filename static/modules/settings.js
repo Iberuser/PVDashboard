@@ -21,6 +21,7 @@ let settingsForm;
 const SETTINGS_ACTIONS = {
     'close': () => closeSettingsDrawer(),
     'restart': () => restartApplication(),
+    'detect-inverter': detectInverter,
     'test-connection': testConnection,
     'apply-grid-counters': applyCurrentGridCounters,
 };
@@ -459,6 +460,43 @@ async function testConnection(button, result) {
     } catch (error) {
         result.classList.add('is-failed');
         result.textContent = 'Test fehlgeschlagen: ' + error;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/**
+ * Scans the local network for an inverter of the selected type in its default configuration and fills IP, port
+ * and unit ids of the first match. Nothing is saved; a meter unit id of null leaves the field empty (profile default).
+ */
+async function detectInverter(button, result) {
+    button.disabled = true;
+    result.className = 'settings-extra-result';
+    result.textContent = 'Suche im Netzwerk...';
+
+    try {
+        const {data} = await postJson('/api/settings/detect-inverter', {type: selectedInverterType()});
+        if (data.errors) {
+            showFieldErrors(data.errors);
+            result.textContent = 'Bitte Eingaben prüfen.';
+            return;
+        }
+        if (!data.ok) {
+            result.classList.add('is-failed');
+            result.textContent = data.message;
+            return;
+        }
+
+        for (const fieldKey of ['ip', 'port', 'unit_id', 'meter_unit_id']) {
+            settingsForm.elements[`inverter.${fieldKey}`].value = data.inverter[fieldKey] ?? '';
+        }
+        refreshSettingsForm();
+
+        result.classList.add('is-ok');
+        result.textContent = `${data.message} (${data.inverter.ip}), bitte speichern.`;
+    } catch (error) {
+        result.classList.add('is-failed');
+        result.textContent = 'Suche fehlgeschlagen: ' + error;
     } finally {
         button.disabled = false;
     }

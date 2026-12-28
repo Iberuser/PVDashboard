@@ -1,4 +1,5 @@
 import logging
+import struct
 from modbus_client import read_register_block
 from inverters.base import (
     InverterProfile,
@@ -16,6 +17,7 @@ SUNSPEC_MARKER = [0x5375, 0x6E53]  # "SunS"
 SUNSPEC_END_MODEL_ID = 0xFFFF
 SUNSPEC_MAX_MODELS = 50
 
+COMMON_MODEL_ID = 1
 MPPT_MODEL_ID = 160
 STORAGE_MODEL_ID = 124
 METER_FLOAT_MODEL_ID = 213
@@ -25,6 +27,14 @@ METER_INT_SF_MODEL_ID = 203
 # "float" SunSpec mode, battery and Smart Meter. prepare() replaces them with discovered addresses.
 DEFAULT_INVERTER_MODEL_ADDRESSES = {MPPT_MODEL_ID: 40263, STORAGE_MODEL_ID: 40353}
 DEFAULT_METER_MODEL_ADDRESSES = {METER_FLOAT_MODEL_ID: 40069}
+
+# Model 1 (common): the manufacturer is the first string of the data block (16 registers, ASCII)
+COMMON_MANUFACTURER_LENGTH = 16
+FRONIUS_MANUFACTURER = "fronius"
+
+# Fronius assigns 200 to the first Smart Meter and counts up for further meters
+METER_UNIT_ID_CANDIDATES = (200, 201, 202, 203)
+METER_MODEL_IDS = {METER_FLOAT_MODEL_ID, METER_INT_SF_MODEL_ID}
 
 # Model 160 (multiple MPPT, always int + scale factor). Offsets are relative to the data start.
 # Gen24 module order: 1 = PV string 1, 2 = PV string 2, 3 = battery charge, 4 = battery discharge.
@@ -167,6 +177,12 @@ def build_counters(modules, meter_export_wh, meter_import_wh) -> dict:
     }
 
 
+def decode_sunspec_string(words: list) -> str:
+    """Decodes SunSpec string registers (two ASCII characters per register, NUL padded)."""
+    raw_bytes = struct.pack(f">{len(words)}H", *words)
+    return raw_bytes.decode("ascii", errors="ignore").rstrip("\x00 ")
+
+
 def discover_models(client, unit_id: int) -> dict:
     """
     Walks the SunSpec model chain of one unit id and returns {model_id: header_address}.
@@ -213,6 +229,32 @@ class FroniusGen24(InverterProfile):
         self.inverter_models = dict(DEFAULT_INVERTER_MODEL_ADDRESSES)
         self.meter_models = dict(DEFAULT_METER_MODEL_ADDRESSES)
         self.models_discovered = False
+
+    @classmethod
+    def detect(cls, client):
+        """
+        Matches if the default unit id is a SunSpec device whose common model names Fronius as manufacturer.
+        meter_unit_id is the first of METER_UNIT_ID_CANDIDATES that serves a meter model (float or int + SF),
+        or None (profile default) if no meter answers.
+        """
+        inverter_models = discover_models(client, cls.DEFAULT_UNIT_ID)
+        if COMMON_MODEL_ID not in inverter_models:
+            return None
+
+        manufacturer_words = read_register_block(
+            client, inverter_models[COMMON_MODEL_ID] + 2, COMMON_MANUFACTURER_LENGTH, cls.DEFAULT_UNIT_ID
+        )
+        if manufacturer_words is None:
+            return None
+        if not decode_sunspec_string(manufacturer_words).lower().startswith(FRONIUS_MANUFACTURER):
+            return None
+
+        meter_unit_id = None
+        for candidate in METER_UNIT_ID_CANDIDATES:
+            if METER_MODEL_IDS & set(discover_models(client, candidate)):
+                meter_unit_id = candidate
+                break
+        return {"unit_id": cls.DEFAULT_UNIT_ID, "meter_unit_id": meter_unit_id}
 
     def prepare(self, client) -> None:
         """

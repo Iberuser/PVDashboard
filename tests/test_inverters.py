@@ -1,3 +1,4 @@
+import ipaddress
 import json
 import os
 import struct
@@ -8,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import inverter_detection
 from inverters import create_profile
 from inverters.base import (
     LIVE_BASE_KEYS,
@@ -79,6 +81,12 @@ def build_sunspec_chain(models):
     return registers, addresses
 
 
+def string_data(text, length):
+    """SunSpec string data block: two ASCII characters per register, NUL padded to `length` registers."""
+    padded = text.encode("ascii").ljust(length * 2, b"\x00")
+    return dict(enumerate(struct.unpack(f">{length}H", padded)))
+
+
 def mppt_data(modules, power_sf=-1, energy_sf=0):
     """Model 160 data block for modules [(raw_power, raw_energy), ...]."""
     data = {2: int16_raw(power_sf), 3: int16_raw(energy_sf), 6: len(modules)}
@@ -100,14 +108,15 @@ def meter_data(import_power_w, export_wh, import_wh):
 
 
 def build_fronius_device(modules, soc_raw=583, soc_sf=-1, import_power_w=500.0,
-                         export_wh=16524131.0, import_wh=1439210.0, extra_leading_model_length=None):
+                         export_wh=16524131.0, import_wh=1439210.0, extra_leading_model_length=None,
+                         manufacturer="Fronius", meter_unit_id=200):
     """
-    Builds inverter (unit 1) and meter (unit 200) register maps in the Gen24 float layout.
+    Builds inverter (unit 1) and meter (unit `meter_unit_id`) register maps in the Gen24 float layout.
     extra_leading_model_length inserts an additional model first to shift all addresses (discovery test).
     """
     leading = [(64000, extra_leading_model_length, {})] if extra_leading_model_length else []
     inverter_registers, inverter_addresses = build_sunspec_chain(leading + [
-        (1, 65, {}), (113, 60, {}), (120, 26, {}), (121, 30, {}), (122, 44, {}), (123, 24, {}),
+        (1, 65, string_data(manufacturer, 16)), (113, 60, {}), (120, 26, {}), (121, 30, {}), (122, 44, {}), (123, 24, {}),
         (160, 88, mppt_data(modules)),
         (124, 24, {6: soc_raw, 20: int16_raw(soc_sf)}),
     ])
@@ -115,7 +124,7 @@ def build_fronius_device(modules, soc_raw=583, soc_sf=-1, import_power_w=500.0,
         (1, 65, {}),
         (213, 124, meter_data(import_power_w, export_wh, import_wh)),
     ])
-    client = FakeModbusClient({1: inverter_registers, 200: meter_registers})
+    client = FakeModbusClient({1: inverter_registers, meter_unit_id: meter_registers})
     return client, inverter_addresses, meter_addresses
 
 
@@ -152,26 +161,31 @@ class ProfileFactoryTests(unittest.TestCase):
             self.assertEqual(profile.live_keys[:len(LIVE_BASE_KEYS)], LIVE_BASE_KEYS)
 
 
+def build_foxess_client(battery_soc=58):
+    """FoxESS H3 Smart on unit 247 with live values, all four PV inputs and lifetime counters."""
+    registers = {}
+    live_values = {
+        37612: [battery_soc],
+        39237: uint32_words(0xFFFFFF38),   # battery_power -200 W (charging)
+        39168: uint32_words(1200),         # meter_power 1200 W export
+        39225: uint32_words(450),          # load 450 W
+        39279: uint32_words(1000),         # pv1
+        39281: uint32_words(850),          # pv2
+        39283: uint32_words(300),          # pv3
+        39285: uint32_words(0),            # pv4
+    }
+    for address, words in live_values.items():
+        for index, word in enumerate(words):
+            registers[address + index] = word
+    for index, address in enumerate(range(39601, 39631, 4)):
+        # 405490 * 0.01 kWh = 4054.9 kWh -> stored as 40549 (0.1 kWh)
+        registers[address], registers[address + 1] = uint32_words(405490 + index)
+    return FakeModbusClient({247: registers})
+
+
 class FoxessRegressionTests(unittest.TestCase):
     def build_client(self):
-        registers = {}
-        live_values = {
-            37612: [58],                       # battery_soc 58 %
-            39237: uint32_words(0xFFFFFF38),   # battery_power -200 W (charging)
-            39168: uint32_words(1200),         # meter_power 1200 W export
-            39225: uint32_words(450),          # load 450 W
-            39279: uint32_words(1000),         # pv1
-            39281: uint32_words(850),          # pv2
-            39283: uint32_words(300),          # pv3
-            39285: uint32_words(0),            # pv4
-        }
-        for address, words in live_values.items():
-            for index, word in enumerate(words):
-                registers[address + index] = word
-        for index, address in enumerate(range(39601, 39631, 4)):
-            # 405490 * 0.01 kWh = 4054.9 kWh -> stored as 40549 (0.1 kWh)
-            registers[address], registers[address + 1] = uint32_words(405490 + index)
-        return FakeModbusClient({247: registers})
+        return build_foxess_client()
 
     def test_live_values_unchanged(self):
         sample = FoxessH3Smart(enabled_strings=("pv1_power", "pv2_power")).read_live(self.build_client())
@@ -282,6 +296,87 @@ class FroniusTests(unittest.TestCase):
         self.assertTrue(any("discovery incomplete" in line for line in captured_logs.output))
         self.assertFalse(profile.models_discovered)
         self.assertEqual(profile.inverter_models, DEFAULT_INVERTER_MODEL_ADDRESSES)
+
+
+class ConnectableFakeClient(FakeModbusClient):
+    """FakeModbusClient with the connect/close interface of ModbusTcpClient."""
+
+    def connect(self):
+        return True
+
+    def close(self):
+        pass
+
+
+class ProfileDetectionTests(unittest.TestCase):
+    MODULES = FroniusTests.MODULES
+
+    def test_foxess_detected(self):
+        self.assertEqual(FoxessH3Smart.detect(build_foxess_client()), {"unit_id": 247, "meter_unit_id": None})
+
+    def test_foxess_rejects_implausible_soc(self):
+        self.assertIsNone(FoxessH3Smart.detect(build_foxess_client(battery_soc=150)))
+
+    def test_foxess_rejects_fronius(self):
+        client, _, _ = build_fronius_device(self.MODULES)
+        self.assertIsNone(FoxessH3Smart.detect(client))
+
+    def test_fronius_detected_with_meter(self):
+        client, _, _ = build_fronius_device(self.MODULES)
+        self.assertEqual(FroniusGen24.detect(client), {"unit_id": 1, "meter_unit_id": 200})
+
+    def test_fronius_meter_on_further_unit_id(self):
+        client, _, _ = build_fronius_device(self.MODULES, meter_unit_id=201)
+        self.assertEqual(FroniusGen24.detect(client)["meter_unit_id"], 201)
+
+    def test_fronius_without_meter_keeps_default(self):
+        client, _, _ = build_fronius_device(self.MODULES, meter_unit_id=99)
+        self.assertEqual(FroniusGen24.detect(client), {"unit_id": 1, "meter_unit_id": None})
+
+    def test_fronius_rejects_other_sunspec_manufacturer(self):
+        client, _, _ = build_fronius_device(self.MODULES, manufacturer="SMA")
+        self.assertIsNone(FroniusGen24.detect(client))
+
+    def test_fronius_rejects_foxess(self):
+        self.assertIsNone(FroniusGen24.detect(build_foxess_client()))
+
+
+class NetworkDetectionTests(unittest.TestCase):
+    def setUp(self):
+        fronius_client, _, _ = build_fronius_device(FroniusTests.MODULES)
+        self.devices = {
+            "192.0.2.10": ConnectableFakeClient({}),
+            "192.0.2.20": ConnectableFakeClient(fronius_client.registers_by_unit),
+            "192.0.2.30": ConnectableFakeClient(build_foxess_client().registers_by_unit),
+        }
+        client_patch = mock.patch.object(
+            inverter_detection, "ModbusTcpClient", side_effect=lambda host, **kwargs: self.devices[host]
+        )
+        client_patch.start()
+        self.addCleanup(client_patch.stop)
+
+    def scan(self, profile_class, open_hosts):
+        network = ipaddress.ip_network("192.0.2.0/24")
+        with mock.patch.object(inverter_detection, "local_network", return_value=network), \
+                mock.patch.object(inverter_detection, "is_port_open", side_effect=lambda host, port: host in open_hosts):
+            return inverter_detection.detect_inverter(profile_class)
+
+    def test_identify_returns_settings_of_matching_device(self):
+        self.assertEqual(inverter_detection.identify_inverter("192.0.2.20", 502, FroniusGen24), {
+            "ip": "192.0.2.20", "port": 502, "unit_id": 1, "meter_unit_id": 200,
+        })
+
+    def test_identify_other_device_returns_none(self):
+        self.assertIsNone(inverter_detection.identify_inverter("192.0.2.10", 502, FroniusGen24))
+        self.assertIsNone(inverter_detection.identify_inverter("192.0.2.30", 502, FroniusGen24))
+
+    def test_detect_finds_only_selected_type(self):
+        self.assertEqual(self.scan(FroniusGen24, self.devices)["ip"], "192.0.2.20")
+        self.assertEqual(self.scan(FoxessH3Smart, self.devices)["ip"], "192.0.2.30")
+
+    def test_detect_without_matching_device_returns_none(self):
+        self.assertIsNone(self.scan(FroniusGen24, {"192.0.2.10", "192.0.2.30"}))
+        self.assertIsNone(self.scan(FroniusGen24, set()))
 
 
 class HourlyChartTests(unittest.TestCase):

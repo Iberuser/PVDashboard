@@ -95,6 +95,14 @@
                         {% if field.help %}<div class="settings-help">{{ field.help }}</div>{% endif %}
                         <div class="settings-error"></div>
                     </div>
+                    {% if name == 'inverter.type' %}
+                        <div class="settings-extra">
+                            <button type="button" class="settings-button settings-button-icon" data-action="detect-inverter">
+                                <svg class="settings-icon"><use href="#icon-search"/></svg><span>Wechselrichter suchen</span>
+                            </button>
+                            <span class="settings-extra-result"></span>
+                        </div>
+                    {% endif %}
                 {% endfor %}
 
                 {% if section.key == 'inverter' %}

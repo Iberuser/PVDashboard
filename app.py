@@ -20,6 +20,7 @@ from config import (
 from database import init_telemetry_database, init_hourly_database
 from inverters import PROFILES, create_profile
 import settings as app_settings
+import inverter_detection
 import modbus_worker
 import charts
 
@@ -487,6 +488,32 @@ def test_connection():
     if failed:
         return jsonify({'ok': False, 'message': f"Verbunden, aber Lesefehler: {', '.join(failed)}", 'sample': sample})
     return jsonify({'ok': True, 'message': 'Verbindung erfolgreich', 'sample': sample})
+
+
+@app.route('/api/settings/detect-inverter', methods=['POST'])
+def detect_inverter():
+    """
+    Scans the local /24 network for an inverter of the posted type (body: {'type': str}) in its default
+    configuration. Nothing is stored.
+
+    Returns {'ok': bool, 'message': str, 'inverter': {'ip', 'port', 'unit_id', 'meter_unit_id'} | None};
+    an unknown type returns 400 with 'errors'.
+    """
+    body = request.get_json(silent=True) or {}
+    profile_class = PROFILES.get(body.get('type'))
+    if profile_class is None:
+        return jsonify({'errors': {'inverter.type': 'Unbekannter Typ'}}), 400
+
+    try:
+        detected = inverter_detection.detect_inverter(profile_class)
+    except OSError as error:
+        logger.warning(f"Inverter detection failed: {error}")
+        return jsonify({'ok': False, 'message': f'Netzwerk nicht ermittelbar: {error}', 'inverter': None})
+
+    if detected is None:
+        return jsonify({'ok': False, 'message': f'Kein {profile_class.DISPLAY_NAME} im Netzwerk gefunden. Ist Modbus TCP auf dem Wechselrichter aktiviert?',
+                        'inverter': None})
+    return jsonify({'ok': True, 'message': f'{profile_class.DISPLAY_NAME} gefunden', 'inverter': detected})
 
 
 @app.route('/api/settings/grid-counters')
