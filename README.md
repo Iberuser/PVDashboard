@@ -96,7 +96,8 @@ startup: `python app.py --port 8080`, or the `FLASK_PORT` environment variable (
 | Grid       | Export / import counter offsets (kWh), can be taken from the current counters                    | Immediately   |
 | Location   | Latitude / longitude for the weather forecast                                                    | Immediately   |
 | PV strings | Tilt / azimuth per string (azimuth 0 = south, -90 = east, 90 = west)                             | Immediately   |
-| Tariffs    | Import price and feed-in tariff in ct/kWh                                                        | Immediately   |
+| Tariffs    | Import price and feed-in tariff per kWh, in the currency of the configured currency symbol       | Immediately   |
+| Language & Units | Language, number format, temperature / precipitation unit and currency symbol ("auto" follows the browser) | After reload |
 
 Changes that need a restart show a "restart now" button. Changing the inverter type archives the current databases as
 `pv_<old type>_<timestamp>.db` / `pv_hourly_<old type>_<timestamp>.db` and starts a new history.

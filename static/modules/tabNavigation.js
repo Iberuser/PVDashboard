@@ -59,7 +59,7 @@ function formatWatt(value, positiveHint = '', negativeHint = '') {
     } else if (value < 0 && negativeHint) {
         hint = ` (${negativeHint})`;
     }
-    return value + ' W' + hint;
+    return formatUnit(value, 'W') + hint;
 }
 
 /**
@@ -98,7 +98,7 @@ function telemetryOpts(container, pvStrings) {
     const pvSeries = pvStrings
         ? pvStrings.map((stringName, index) =>
             powerSeries(stringLabel(stringName), PV_STRING_COLORS[index % PV_STRING_COLORS.length]))
-        : [powerSeries('PV', '#ffd100')];
+        : [powerSeries(t('kpi.pv'), '#ffd100')];
 
     return {
         width: container.clientWidth || 800,
@@ -123,35 +123,36 @@ function telemetryOpts(container, pvStrings) {
             {
                 ...UPLOT_AXIS,
                 values: [
-                    [86400, '{DD}.{MM}', null, null, null, null, null, null, 1],
-                    [3600, '{HH}:{mm}', '\n{DD}.{MM}', null, '\n{DD}.{MM}', null, null, null, 1],
-                    [60, '{HH}:{mm}', '\n{DD}.{MM}', null, '\n{DD}.{MM}', null, null, null, 1],
-                    [1, '{HH}:{mm}:{ss}', '\n{DD}.{MM}', null, '\n{DD}.{MM} {HH}:{mm}', null, '\n{HH}:{mm}', null, 1]
+                    [86400, DAY_MONTH_TEMPLATE, null, null, null, null, null, null, 1],
+                    [3600, '{HH}:{mm}', `\n${DAY_MONTH_TEMPLATE}`, null, `\n${DAY_MONTH_TEMPLATE}`, null, null, null, 1],
+                    [60, '{HH}:{mm}', `\n${DAY_MONTH_TEMPLATE}`, null, `\n${DAY_MONTH_TEMPLATE}`, null, null, null, 1],
+                    [1, '{HH}:{mm}:{ss}', `\n${DAY_MONTH_TEMPLATE}`, null, `\n${DAY_MONTH_TEMPLATE} {HH}:{mm}`, null,
+                        '\n{HH}:{mm}', null, 1]
                 ]
             },
-            labeledAxis('Watt', {scale: 'W'}),
-            labeledAxis('Akku %', {scale: '%', side: 1, grid: {show: false}, size: 35})
+            labeledAxis(t('axis.watt'), {scale: 'W'}),
+            labeledAxis(t('series.battery_pct'), {scale: '%', side: 1, grid: {show: false}, size: 35})
         ],
         series: [
-            {label: 'Zeit', value: legendTime},
+            {label: t('series.time'), value: legendTime},
             ...pvSeries,
-            powerSeries('Verbrauch', '#c94545'),
+            powerSeries(t('series.consumption'), '#c94545'),
             {
-                ...powerSeries('Akku', '#00aaff'),
+                ...powerSeries(t('series.battery'), '#00aaff'),
                 show: false,
-                value: (plot, value) => formatWatt(value, 'entlädt', 'lädt')
+                value: (plot, value) => formatWatt(value, t('hint.discharging'), t('hint.charging'))
             },
             {
-                ...powerSeries('Netz', '#aa00ff'),
-                value: (plot, value) => formatWatt(value, 'speist ein', 'bezieht')
+                ...powerSeries(t('series.grid'), '#aa00ff'),
+                value: (plot, value) => formatWatt(value, t('hint.feeding_in'), t('hint.drawing'))
             },
             {
-                label: 'Akku %',
+                label: t('series.battery_pct'),
                 scale: '%',
                 width: 1.5,
                 stroke: plot => socGradient(plot, 1),
                 fill: plot => socGradient(plot, 0.1),
-                value: (plot, value) => value == null ? '--' : value + ' %'
+                value: (plot, value) => formatUnit(value, '%', 1, 0)
             }
         ]
     };
@@ -181,15 +182,15 @@ function loadTelemetryChart() {
     toolbar.className = 'chart-toolbar';
 
     const rangeButton = document.createElement('button');
-    rangeButton.textContent = 'Gesamt';
+    rangeButton.textContent = t('toolbar.all_time');
 
     const pvButton = document.createElement('button');
-    pvButton.textContent = mergePv ? 'PV einzeln' : 'PV gesamt';
+    pvButton.textContent = mergePv ? t('toolbar.pv_split') : t('toolbar.pv_merged');
 
     addRangePresets(toolbar, () => chart, [
         {label: '3h', range: (low, high) => [high - 3 * 3600, high]},
         {label: '15h', range: (low, high) => [high - 15 * 3600, high]},
-        {label: 'Reset', range: (low, high) => [low, high]}
+        {label: t('toolbar.reset'), range: (low, high) => [low, high]}
     ]);
     toolbar.append(pvButton, rangeButton);
 
@@ -248,7 +249,7 @@ function loadTelemetryChart() {
             .then(data => {
                 if (!data || !data.t || data.t.length === 0) {
                     destroyChart();
-                    chartDiv.innerText = "Keine Daten gefunden oder DB-Datei nicht erreichbar.";
+                    chartDiv.innerText = t('message.no_data_db');
                     chartDiv.appendChild(toolbar);
                     return;
                 }
@@ -268,7 +269,7 @@ function loadTelemetryChart() {
     pvButton.onclick = () => {
         mergePv = !mergePv;
         localStorage.setItem('mergePv', mergePv);
-        pvButton.textContent = mergePv ? 'PV einzeln' : 'PV gesamt';
+        pvButton.textContent = mergePv ? t('toolbar.pv_split') : t('toolbar.pv_merged');
 
         if (!rawData) {
             return;
@@ -279,7 +280,7 @@ function loadTelemetryChart() {
 
     rangeButton.onclick = () => {
         allTime = !allTime;
-        rangeButton.textContent = allTime ? '1 Tag' : 'Gesamt';
+        rangeButton.textContent = allTime ? t('toolbar.one_day') : t('toolbar.all_time');
         load();
     };
 
@@ -288,14 +289,14 @@ function loadTelemetryChart() {
 
 
 const hourlyColumnDefs = {
-    pv_total_power: {name: 'PV', color: '#ffd100', group: 'main'},
-    total_charging_capacity: {name: 'Akku-Ladung', color: '#11dd00', group: 'main'},
-    total_discharge_power: {name: 'Akku-Entlad.', color: '#00942c', group: 'main'},
-    total_power_of_feeder_network: {name: 'Einspeisung', color: '#aa00ff', group: 'main'},
-    total_power_taken: {name: 'Netzbezug', color: '#6c019e', group: 'main'},
-    total_power_output: {name: 'Gesamtleistung', color: '#c502ab', group: 'second'},
-    total_power_enter: {name: 'Systemverbr.', color: '#0589f5', group: 'main'},
-    total_power_load: {name: 'Verbrauch', color: '#c94545', group: 'main'},
+    pv_total_power: {name: t('kpi.pv'), color: '#ffd100', group: 'main'},
+    total_charging_capacity: {name: t('series.battery_charge'), color: '#11dd00', group: 'main'},
+    total_discharge_power: {name: t('series.battery_discharge'), color: '#00942c', group: 'main'},
+    total_power_of_feeder_network: {name: t('series.feed_in'), color: '#aa00ff', group: 'main'},
+    total_power_taken: {name: t('series.grid_import'), color: '#6c019e', group: 'main'},
+    total_power_output: {name: t('series.total_output'), color: '#c502ab', group: 'second'},
+    total_power_enter: {name: t('series.system_consumption'), color: '#0589f5', group: 'main'},
+    total_power_load: {name: t('series.consumption'), color: '#c94545', group: 'main'},
 };
 
 /**
@@ -318,7 +319,7 @@ function loadHourlyChart() {
         .then(response => response.json())
         .then(data => {
             if (!data || !data.hours || data.hours.length === 0) {
-                chartDiv.innerText = "Keine Daten gefunden.";
+                chartDiv.innerText = t('message.no_data');
                 return;
             }
 
@@ -405,7 +406,7 @@ function loadHourlyChart() {
                 context.restore();
             };
 
-            const formatKwh = (plot, value) => value == null ? '--' : value.toFixed(2) + ' kWh';
+            const formatKwh = (plot, value) => formatUnit(value, 'kWh', 2);
             const opts = {
                 width: chartDiv.clientWidth || 800,
                 height: 300,
@@ -429,7 +430,7 @@ function loadHourlyChart() {
                 ],
                 series: [
                     {
-                        label: 'Stunde',
+                        label: t('series.hour'),
                         value: (plot, value) => value == null ? '--' : data.hours[value]
                     },
                     ...columnDefs.map(definition => ({
@@ -454,7 +455,7 @@ function loadHourlyChart() {
 
 
 /**
- * Opens or closes the "Mehr" dropdown menu (only visible on small screens).
+ * Opens or closes the "more" dropdown menu (only visible on small screens).
  * Clicking anywhere outside the dropdown closes it again.
  */
 function toggleTabMenu(evt) {
@@ -478,9 +479,9 @@ document.addEventListener('click', event => {
  *
  * Special cases:
  * - All buttons with a matching data-tab are marked active, since secondary
- *   tabs exist both in the tab row and in the mobile "Mehr" menu.
- * - If a menu tab is active, the "Mehr" button is marked active and shows that
- *   tab's name; otherwise it falls back to "Mehr".
+ *   tabs exist both in the tab row and in the mobile "more" menu.
+ * - If a menu tab is active, the "more" button is marked active and shows that
+ *   tab's name; otherwise it falls back to "more".
  * - The dropdown menu is closed after every tab change.
  * - The telemetry chart is created on the next animation frame so the tab
  *   is visible and has a measurable width.
@@ -505,7 +506,7 @@ function openTab(evt, tabId) {
 
     const menuButton = document.querySelector(`#tab-menu [data-tab="${tabId}"]`);
     document.getElementById('tab-more').classList.toggle('active', Boolean(menuButton));
-    document.getElementById('tab-more-label').textContent = menuButton ? menuButton.textContent.trim() : 'Mehr';
+    document.getElementById('tab-more-label').textContent = menuButton ? menuButton.textContent.trim() : t('tab.more');
     document.getElementById('tab-menu').classList.remove('open');
     document.getElementById('tab-more').setAttribute('aria-expanded', 'false');
 

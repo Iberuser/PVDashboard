@@ -10,7 +10,7 @@ import threading
 import subprocess
 from contextlib import closing
 from datetime import datetime, timedelta
-from flask import Flask, jsonify, render_template, request, make_response
+from flask import Flask, g, jsonify, render_template, request, make_response
 from pymodbus.client import ModbusTcpClient
 from config import (
     BASE_DIR, DB_TELEMETRY, DB_HOURLY, TELEMETRY_COLUMNS, HOURLY_COLUMNS, POLL_INTERVAL,
@@ -18,6 +18,7 @@ from config import (
     string_orientations, setup_logging
 )
 from database import init_telemetry_database, init_hourly_database
+from i18n import TRANSLATIONS, resolve_language, t
 from inverters import PROFILES, create_profile
 import settings as app_settings
 import inverter_detection
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 template_dir = os.path.join(BASE_DIR, 'templates') if os.path.exists(os.path.join(BASE_DIR, 'templates')) else BASE_DIR
 app = Flask(__name__, template_folder=template_dir)
+app.jinja_env.globals['t'] = t
 
 DEFAULT_FLASK_PORT = 5000
 # Exit code used to ask systemd for a restart (requires Restart=on-failure or Restart=always in the unit)
@@ -47,9 +49,9 @@ EMPTY_GRID_TOTALS = {
     'grid_out_kwh': 0,
     'grid_in_kwh': 0,
     'self_consumed_kwh': 0,
-    'earnings_eur': 0,
-    'expenses_eur': 0,
-    'savings_eur': 0,
+    'earnings': 0,
+    'expenses': 0,
+    'savings': 0,
 }
 EMPTY_DAILY_STATS = {
     'pv_kwh': 0, 'load_kwh': 0, 'grid_in_kwh': 0, 'grid_out_kwh': 0,
@@ -63,12 +65,22 @@ def positive_part_sql(expression):
     return f"CASE WHEN {expression} > 0 THEN {expression} ELSE 0 END"
 
 
+@app.before_request
+def set_request_language():
+    """Uses the configured language, or for "auto" the best match of the browser's Accept-Language header."""
+    g.language = resolve_language(app_settings.get('locale', 'language'), request.accept_languages)
+
+
 @app.route('/')
 def index():
     current = app_settings.load()
     location = current['location']
     return render_template(
         'index.html',
+        language=g.language,
+        translations=TRANSLATIONS[g.language],
+        locale_settings=current['locale'],
+        currency_symbol=current['locale']['currency_symbol'] or app_settings.DEFAULT_CURRENCY_SYMBOL,
         weather_location={'lat': location['lat'], 'lon': location['lon']} if location['lat'] is not None else None,
         battery_capacity_kwh=current['battery']['capacity_kwh'],
         battery_roundtrip_efficiency=current['battery']['roundtrip_efficiency'] / 100,
@@ -129,8 +141,8 @@ def get_grid_totals():
         return jsonify(EMPTY_GRID_TOTALS)
 
     current = app_settings.load()
-    import_price = current['tariffs']['import_price_ct_per_kwh'] / 100
-    export_price = current['tariffs']['export_price_ct_per_kwh'] / 100
+    import_price = current['tariffs']['import_price_per_kwh']
+    export_price = current['tariffs']['export_price_per_kwh']
 
     grid_out_raw, grid_in_raw, total_load_raw = row
     grid_out = grid_out_raw / 10 - current['grid']['out_offset_kwh'] if grid_out_raw else 0
@@ -142,9 +154,9 @@ def get_grid_totals():
         'grid_out_kwh': round(grid_out, 1),
         'grid_in_kwh': round(grid_in, 1),
         'self_consumed_kwh': round(self_consumed, 1),
-        'earnings_eur': round(grid_out * export_price, 2),
-        'expenses_eur': round(grid_in * import_price, 2),
-        'savings_eur': round(self_consumed * import_price, 2),
+        'earnings': round(grid_out * export_price, 2),
+        'expenses': round(grid_in * import_price, 2),
+        'savings': round(self_consumed * import_price, 2),
     })
 
 
@@ -469,25 +481,26 @@ def test_connection():
 
     inverter_settings = clean['inverter']
     if not inverter_settings['ip']:
-        return jsonify({'errors': {'inverter.ip': 'Wert erforderlich'}}), 400
+        return jsonify({'errors': {'inverter.ip': t('error.required')}}), 400
 
     profile = create_profile(inverter_settings['type'], inverter_settings['unit_id'], inverter_settings['meter_unit_id'])
     client = ModbusTcpClient(inverter_settings['ip'], port=inverter_settings['port'], timeout=3, retries=1)
     try:
         if not client.connect():
-            return jsonify({'ok': False, 'message': 'Keine Verbindung möglich', 'sample': None})
+            return jsonify({'ok': False, 'message': t('connection.failed'), 'sample': None})
         profile.prepare(client)
         sample = profile.read_live(client)
     except Exception as error:
         logger.warning(f"Connection test failed: {error}")
-        return jsonify({'ok': False, 'message': f'Fehler: {error}', 'sample': None})
+        return jsonify({'ok': False, 'message': t('connection.error', error=error), 'sample': None})
     finally:
         client.close()
 
     failed = [key for key, value in sample.items() if value is None]
     if failed:
-        return jsonify({'ok': False, 'message': f"Verbunden, aber Lesefehler: {', '.join(failed)}", 'sample': sample})
-    return jsonify({'ok': True, 'message': 'Verbindung erfolgreich', 'sample': sample})
+        return jsonify({'ok': False, 'message': t('connection.read_errors', fields=', '.join(failed)),
+                        'sample': sample})
+    return jsonify({'ok': True, 'message': t('connection.success'), 'sample': sample})
 
 
 @app.route('/api/settings/detect-inverter', methods=['POST'])
@@ -502,18 +515,18 @@ def detect_inverter():
     body = request.get_json(silent=True) or {}
     profile_class = PROFILES.get(body.get('type'))
     if profile_class is None:
-        return jsonify({'errors': {'inverter.type': 'Unbekannter Typ'}}), 400
+        return jsonify({'errors': {'inverter.type': t('error.unknown_type')}}), 400
 
     try:
         detected = inverter_detection.detect_inverter(profile_class)
     except OSError as error:
         logger.warning(f"Inverter detection failed: {error}")
-        return jsonify({'ok': False, 'message': f'Netzwerk nicht ermittelbar: {error}', 'inverter': None})
+        return jsonify({'ok': False, 'message': t('detection.network_error', error=error), 'inverter': None})
 
     if detected is None:
-        return jsonify({'ok': False, 'message': f'Kein {profile_class.DISPLAY_NAME} im Netzwerk gefunden. Ist Modbus TCP auf dem Wechselrichter aktiviert?',
+        return jsonify({'ok': False, 'message': t('detection.not_found', name=profile_class.DISPLAY_NAME),
                         'inverter': None})
-    return jsonify({'ok': True, 'message': f'{profile_class.DISPLAY_NAME} gefunden', 'inverter': detected})
+    return jsonify({'ok': True, 'message': t('detection.found', name=profile_class.DISPLAY_NAME), 'inverter': detected})
 
 
 @app.route('/api/settings/grid-counters')
@@ -533,7 +546,7 @@ def grid_counters():
         row = None
 
     if not row:
-        return jsonify({'error': 'Noch keine stündlichen Zählerstände vorhanden'}), 404
+        return jsonify({'error': t('grid_counters.none')}), 404
 
     timestamp, grid_out_raw, grid_in_raw = row
     return jsonify({

@@ -35,33 +35,43 @@ const SECTION_SUMMARIES = {
     pv: () => {
         const orientations = readOrientations();
         const enabledCount = orientations.filter(entry => entry.enabled).length;
-        return `${enabledCount} von ${orientations.length} Eingängen aktiv`;
+        return t('settings.summary.pv', {enabled: enabledCount, total: orientations.length});
     },
     battery: () => {
         const capacity = Number(fieldValue('battery.capacity_kwh'));
         if (!(capacity > 0)) {
-            return 'Kein Akku';
+            return t('settings.summary.no_battery');
         }
-        const efficiency = formatNumber(fieldValue('battery.roundtrip_efficiency'));
-        return `${formatNumber(capacity)} kWh · Wirkungsgrad ${efficiency} %`;
+        return t('settings.summary.battery', {
+            capacity: `${formatFieldNumber(capacity)} kWh`,
+            efficiency: `${formatFieldNumber(fieldValue('battery.roundtrip_efficiency'))} %`,
+        });
     },
-    grid: () => `Einspeisung ${formatNumber(fieldValue('grid.out_offset_kwh'))} · ` +
-        `Bezug ${formatNumber(fieldValue('grid.in_offset_kwh'))} kWh`,
+    grid: () => t('settings.summary.grid', {
+        grid_out: `${formatFieldNumber(fieldValue('grid.out_offset_kwh'))} kWh`,
+        grid_in: `${formatFieldNumber(fieldValue('grid.in_offset_kwh'))} kWh`,
+    }),
     location: () => `${formatCoordinate(fieldValue('location.lat'), 'N', 'S')} · ` +
         `${formatCoordinate(fieldValue('location.lon'), 'E', 'W')}`,
-    tariffs: () => `Bezug ${formatNumber(fieldValue('tariffs.import_price_ct_per_kwh'))} · ` +
-        `Einspeisung ${formatNumber(fieldValue('tariffs.export_price_ct_per_kwh'))} ct/kWh`,
+    tariffs: () => t('settings.summary.tariffs', {
+        import_price: `${formatFieldNumber(fieldValue('tariffs.import_price_per_kwh'))} ${CURRENCY_SYMBOL}/kWh`,
+        export_price: `${formatFieldNumber(fieldValue('tariffs.export_price_per_kwh'))} ${CURRENCY_SYMBOL}/kWh`,
+    }),
+    locale: () => {
+        const language_is_auto = fieldValue('locale.language') === 'auto';
+        return t(`language.${UI_LANGUAGE}`) + (language_is_auto ? ` (${t('settings.locale.auto')})` : '');
+    },
 };
 
 function fieldValue(name) {
     return settingsForm.elements[name].value.trim();
 }
 
-function formatNumber(rawValue) {
+function formatFieldNumber(rawValue) {
     if (rawValue === '' || !Number.isFinite(Number(rawValue))) {
         return '–';
     }
-    return Number(rawValue).toLocaleString('de-DE', {maximumFractionDigits: 4});
+    return formatNumber(rawValue, 4, 0);
 }
 
 function formatCoordinate(rawValue, positiveLetter, negativeLetter) {
@@ -69,7 +79,7 @@ function formatCoordinate(rawValue, positiveLetter, negativeLetter) {
     if (rawValue === '' || !Number.isFinite(value)) {
         return '–';
     }
-    return `${formatNumber(Math.abs(value))}° ${value >= 0 ? positiveLetter : negativeLetter}`;
+    return `${formatFieldNumber(Math.abs(value))}° ${value >= 0 ? positiveLetter : negativeLetter}`;
 }
 
 function selectedInverterType() {
@@ -172,7 +182,7 @@ function refreshSettingsForm() {
 
 /**
  * Updates the summary line of every section header and marks empty required fields.
- * Sections with an empty required field show "Pflichtangaben fehlen" instead of their summary.
+ * Sections with an empty required field show a "required fields missing" note instead of their summary.
  */
 function updateSummaries() {
     for (const section of settingsForm.querySelectorAll('.settings-section')) {
@@ -186,7 +196,7 @@ function updateSummaries() {
         const summary = section.querySelector('.settings-section-summary');
         const summarize = SECTION_SUMMARIES[section.dataset.section];
         summary.classList.toggle('is-missing', missing);
-        summary.textContent = missing ? 'Pflichtangaben fehlen' : (summarize ? summarize() : '');
+        summary.textContent = missing ? t('settings.missing_required') : (summarize ? summarize() : '');
     }
 }
 
@@ -218,13 +228,12 @@ function newColumnStrings() {
  */
 function sectionWarning(sectionKey) {
     if (sectionKey === 'inverter' && isInverterTypeChanged() && settingsState.database_has_data) {
-        return 'Achtung: Beim Speichern werden die bisherigen Datenbanken archiviert und eine neue Historie begonnen.';
+        return t('settings.warning.inverter_change');
     }
     if (sectionKey === 'pv') {
         const labels = newColumnStrings();
         if (labels.length > 0) {
-            return `Achtung: Für ${labels.join(', ')} wird beim Neustart eine neue Datenbank-Spalte angelegt. ` +
-                'Bisherige Daten bleiben erhalten, für die Vergangenheit gibt es keine Werte.';
+            return t('settings.warning.new_columns', {labels: labels.join(', ')});
         }
     }
     return null;
@@ -253,7 +262,8 @@ function updateInverterDependentFields(orientations = readOrientations()) {
     });
     for (const [name, defaultKey] of Object.entries(UNIT_ID_DEFAULTS)) {
         const defaultValue = typeInfo[defaultKey];
-        settingsForm.elements[name].placeholder = defaultValue == null ? '' : `Standard (${defaultValue})`;
+        settingsForm.elements[name].placeholder =
+            defaultValue == null ? '' : t('settings.default_placeholder', {value: defaultValue});
     }
     renderOrientationRows(typeInfo.string_keys, orientations);
 }
@@ -272,7 +282,7 @@ function renderOrientationRows(stringKeys, orientations) {
 
         row.querySelector('.settings-orientation-name span').textContent = label;
         row.querySelector('[data-orientation="enabled"]').checked = entry.enabled;
-        for (const [key, name] of [['tilt', 'Neigung'], ['azimuth', 'Azimut']]) {
+        for (const [key, name] of [['tilt', t('settings.pv.tilt')], ['azimuth', t('settings.pv.azimuth')]]) {
             const input = row.querySelector(`[data-orientation="${key}"]`);
             input.value = entry[key];
             input.setAttribute('aria-label', `${label} ${name}`);
@@ -336,8 +346,8 @@ function updateSetupBanner() {
     banner.className = 'settings-banner settings-banner-setup';
     banner.hidden = false;
     banner.replaceChildren(
-        Object.assign(document.createElement('strong'), {textContent: 'Einrichtung erforderlich. '}),
-        'Bitte ausfüllen: ' + labels.join(', '),
+        Object.assign(document.createElement('strong'), {textContent: t('settings.setup_required')}),
+        t('settings.setup_fill', {fields: labels.join(', ')}),
     );
 }
 
@@ -362,7 +372,7 @@ async function postJson(url, body) {
  */
 async function saveSettings(confirmInverterChange = false) {
     const status = settingsForm.querySelector('.settings-status');
-    status.textContent = 'Speichere...';
+    status.textContent = t('settings.saving');
 
     let response;
     try {
@@ -372,24 +382,20 @@ async function saveSettings(confirmInverterChange = false) {
         });
     } catch (error) {
         console.error('Settings save error:', error);
-        status.textContent = 'Speichern fehlgeschlagen.';
+        status.textContent = t('settings.save_failed');
         return;
     }
 
     const {status: httpStatus, data} = response;
     if (httpStatus === 400) {
         showFieldErrors(data.errors || {});
-        status.textContent = 'Bitte Eingaben prüfen.';
+        status.textContent = t('settings.check_input');
         return;
     }
 
     if (httpStatus === 409) {
         status.textContent = '';
-        const confirmed = confirm(
-            'Der Wechselrichter-Typ wird geändert.\n\n' +
-            'Die bisherigen Datenbanken werden archiviert (umbenannt) und eine neue, leere Historie ' +
-            'wird begonnen. Die Anwendung startet danach neu.\n\nFortfahren?'
-        );
+        const confirmed = confirm(t('settings.confirm_inverter_change'));
         if (confirmed) {
             saveSettings(true);
         }
@@ -400,14 +406,14 @@ async function saveSettings(confirmInverterChange = false) {
     settingsState.missing = data.missing;
     if (data.missing.length > 0) {
         updateSetupBanner();
-        status.textContent = 'Gespeichert. Es fehlen noch Pflichtangaben.';
+        status.textContent = t('settings.saved_missing');
         return;
     }
     if (data.restart_required) {
         restartApplication();
         return;
     }
-    status.textContent = 'Gespeichert.';
+    status.textContent = t('settings.saved');
     location.reload();
 }
 
@@ -419,12 +425,12 @@ function restartApplication() {
     const banner = settingsForm.querySelector('.settings-banner');
     banner.hidden = false;
     banner.className = 'settings-banner settings-banner-restart';
-    banner.textContent = 'Anwendung wird neu gestartet...';
+    banner.textContent = t('settings.restarting');
 
     const startedAt = Date.now();
     const waitForBackend = () => {
         if (Date.now() - startedAt > RESTART_TIMEOUT_MS) {
-            banner.textContent = 'Neustart dauert ungewöhnlich lange. Bitte Seite manuell neu laden.';
+            banner.textContent = t('settings.restart_slow');
             return;
         }
         fetch('/api/settings', {cache: 'no-store'})
@@ -446,20 +452,20 @@ function restartApplication() {
 async function testConnection(button, result) {
     button.disabled = true;
     result.className = 'settings-extra-result';
-    result.textContent = 'Teste...';
+    result.textContent = t('settings.testing');
 
     try {
         const {data} = await postJson('/api/settings/test-connection', {inverter: collectSettings().inverter});
         if (data.errors) {
             showFieldErrors(data.errors);
-            result.textContent = 'Bitte Eingaben prüfen.';
+            result.textContent = t('settings.check_input');
             return;
         }
         result.classList.add(data.ok ? 'is-ok' : 'is-failed');
         result.textContent = data.message;
     } catch (error) {
         result.classList.add('is-failed');
-        result.textContent = 'Test fehlgeschlagen: ' + error;
+        result.textContent = t('settings.test_failed', {error});
     } finally {
         button.disabled = false;
     }
@@ -472,13 +478,13 @@ async function testConnection(button, result) {
 async function detectInverter(button, result) {
     button.disabled = true;
     result.className = 'settings-extra-result';
-    result.textContent = 'Suche im Netzwerk...';
+    result.textContent = t('settings.searching');
 
     try {
         const {data} = await postJson('/api/settings/detect-inverter', {type: selectedInverterType()});
         if (data.errors) {
             showFieldErrors(data.errors);
-            result.textContent = 'Bitte Eingaben prüfen.';
+            result.textContent = t('settings.check_input');
             return;
         }
         if (!data.ok) {
@@ -493,10 +499,10 @@ async function detectInverter(button, result) {
         refreshSettingsForm();
 
         result.classList.add('is-ok');
-        result.textContent = `${data.message} (${data.inverter.ip}), bitte speichern.`;
+        result.textContent = t('settings.detected', {message: data.message, ip: data.inverter.ip});
     } catch (error) {
         result.classList.add('is-failed');
-        result.textContent = 'Suche fehlgeschlagen: ' + error;
+        result.textContent = t('settings.search_failed', {error});
     } finally {
         button.disabled = false;
     }
@@ -514,11 +520,11 @@ async function applyCurrentGridCounters(button, result) {
             return;
         }
 
-        const confirmed = confirm(
-            `Zählerstände vom ${data.timestamp} übernehmen?\n\n` +
-            `Einspeisung: ${data.grid_out_kwh} kWh\nNetzbezug: ${data.grid_in_kwh} kWh\n\n` +
-            'Die angezeigten Netz-Summen beginnen danach bei 0.'
-        );
+        const confirmed = confirm(t('settings.confirm_grid_counters', {
+            timestamp: data.timestamp,
+            grid_out: `${formatFieldNumber(data.grid_out_kwh)} kWh`,
+            grid_in: `${formatFieldNumber(data.grid_in_kwh)} kWh`,
+        }));
         if (!confirmed) {
             return;
         }
@@ -526,9 +532,9 @@ async function applyCurrentGridCounters(button, result) {
         settingsForm.elements['grid.in_offset_kwh'].value = data.grid_in_kwh;
         refreshSettingsForm();
         result.classList.add('is-ok');
-        result.textContent = 'Übernommen, bitte speichern.';
+        result.textContent = t('settings.applied');
     } catch (error) {
         result.classList.add('is-failed');
-        result.textContent = 'Fehler: ' + error;
+        result.textContent = t('settings.error', {error});
     }
 }

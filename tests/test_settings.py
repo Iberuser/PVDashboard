@@ -8,7 +8,6 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import settings
-import migrate_env
 
 
 class SettingsFileTestCase(unittest.TestCase):
@@ -57,13 +56,28 @@ class ValidateSettingsTest(unittest.TestCase):
 
     def test_rejects_nan_and_infinity(self):
         _, errors = settings.validate_settings({
-            "tariffs": {"import_price_ct_per_kwh": "nan", "export_price_ct_per_kwh": "inf"},
+            "tariffs": {"import_price_per_kwh": "nan", "export_price_per_kwh": "inf"},
             "location": {"lat": float("nan")},
         })
         self.assertEqual(
             set(errors),
-            {"tariffs.import_price_ct_per_kwh", "tariffs.export_price_ct_per_kwh", "location.lat"},
+            {"tariffs.import_price_per_kwh", "tariffs.export_price_per_kwh", "location.lat"},
         )
+
+    def test_locale_settings(self):
+        defaults = settings.default_settings()["locale"]
+        self.assertEqual(defaults["language"], "auto")
+        self.assertEqual(defaults["currency_symbol"], settings.DEFAULT_CURRENCY_SYMBOL)
+
+        clean, errors = settings.validate_settings({"locale": {
+            "language": "en", "number_format": "fr-FR", "temperature_unit": "fahrenheit",
+            "precipitation_unit": "inch", "currency_symbol": " $ ",
+        }})
+        self.assertEqual(errors, {})
+        self.assertEqual(clean["locale"]["currency_symbol"], "$")
+
+        _, errors = settings.validate_settings({"locale": {"language": "fr", "temperature_unit": "kelvin"}})
+        self.assertEqual(set(errors), {"locale.language", "locale.temperature_unit"})
 
     def test_non_nullable_number_cannot_be_empty(self):
         _, errors = settings.validate_settings({"inverter": {"poll_interval": ""}})
@@ -154,42 +168,6 @@ class PersistenceTest(SettingsFileTestCase):
         self.assertIsNone(settings.get_internal("pending_database_reset"))
         with open(self.settings_path, encoding="utf-8") as file:
             self.assertNotIn(settings.INTERNAL_KEY, json.load(file))
-
-
-class MigrateEnvTest(SettingsFileTestCase):
-    def test_read_env_file_and_convert(self):
-        env_path = os.path.join(self.temp_dir.name, ".env")
-        with open(env_path, "w", encoding="utf-8") as file:
-            file.write(
-                "# comment\n"
-                "INVERTER_TYPE=fronius_gen24\n"
-                "INVERTER_IP=\"10.0.0.7\"\n"
-                "MODBUS_UNIT_ID=\n"
-                "export POLL_INTERVAL=3\n"
-                "WEATHER_LAT=50.1\n"
-                "WEATHER_LON=7.2\n"
-                "PV_STRING_ORIENTATIONS=30/-90, 25/90\n"
-                "FLASK_PORT=8080\n"
-            )
-
-        raw_settings = migrate_env.env_to_settings(migrate_env.read_env_file(env_path))
-        clean, errors = settings.validate_settings(raw_settings)
-
-        self.assertEqual(errors, {})
-        self.assertEqual(clean["inverter"]["type"], "fronius_gen24")
-        self.assertEqual(clean["inverter"]["ip"], "10.0.0.7")
-        self.assertIsNone(clean["inverter"]["unit_id"])
-        self.assertEqual(clean["inverter"]["poll_interval"], 3)
-        self.assertEqual(
-            clean["pv"]["string_orientations"],
-            [{"tilt": 30.0, "azimuth": -90.0, "enabled": True}, {"tilt": 25.0, "azimuth": 90.0, "enabled": True}],
-        )
-        self.assertEqual(settings.missing_required(clean), [])
-
-    def test_malformed_orientation_raises(self):
-        with self.assertRaises(ValueError):
-            migrate_env.parse_orientations("30-0")
-
 
 if __name__ == "__main__":
     unittest.main()

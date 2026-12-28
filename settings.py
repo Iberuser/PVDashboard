@@ -6,6 +6,7 @@ import os
 import tempfile
 import threading
 
+from i18n import AUTO, SUPPORTED_LANGUAGES, t
 from inverters import PROFILES
 
 logger = logging.getLogger(__name__)
@@ -17,94 +18,121 @@ SETTINGS_FILE = os.path.join(BASE_DIR, "settings.json")
 INTERNAL_KEY = "_internal"
 
 DEFAULT_MODBUS_PORT = 502
+DEFAULT_CURRENCY_SYMBOL = "\u00a4"
 
 # Schema of all user settings, grouped by section. Used for defaults, validation and to build the settings form.
+# label, help and note are translation keys (see translations/*.json).
 # Field keys:
 # - type: "string" | "int" | "float" | "choice" | "orientations"
 # - required: the app stays in setup mode while the value is empty
 # - nullable: an empty value is stored as None (meaning "use the default of the inverter profile")
 # - restart: changes only take effect after a restart (for "orientations": only the enabled flags)
+# - reload: changes only take effect after reloading the page
 # - half: the settings form shows the field in a half-width column (two fields per row)
-# - choice_labels: display names of the choices ("choice" fields)
-# - placeholder: text shown in the empty input
+# - choice_labels: display names of the choices ("choice" fields), translation keys if translate_choices is set
+# - placeholder_default: default value shown as placeholder in the empty input
+# - unit: shown next to the input, "\u00a4" is replaced by the configured currency symbol
 # Sections may define a note (explains the section) shown in the settings form.
 SCHEMA = [
     {
         "key": "inverter",
-        "label": "Wechselrichter",
+        "label": "settings.inverter.title",
         "fields": [
-            {"key": "type", "label": "Typ", "type": "choice", "default": "foxess_h3smart",
+            {"key": "type", "label": "settings.inverter.type", "type": "choice", "default": "foxess_h3smart",
              "choices": list(PROFILES),
              "choice_labels": {name: profile.DISPLAY_NAME for name, profile in PROFILES.items()},
-             "restart": True,
-             "help": "Ein Wechsel archiviert die bisherigen Datenbanken und beginnt eine neue Historie."},
-            {"key": "ip", "label": "IP-Adresse", "type": "string", "default": None, "required": True, "restart": True},
-            {"key": "port", "label": "Modbus-Port", "type": "int", "default": None, "nullable": True,
-             "min": 1, "max": 65535, "restart": True, "half": True,
-             "placeholder": f"Standard ({DEFAULT_MODBUS_PORT})"},
-            {"key": "unit_id", "label": "Unit-ID", "type": "int", "default": None, "nullable": True,
+             "restart": True, "help": "settings.inverter.type_help"},
+            {"key": "ip", "label": "settings.inverter.ip", "type": "string", "default": None, "required": True,
+             "restart": True},
+            {"key": "port", "label": "settings.inverter.port", "type": "int", "default": None, "nullable": True,
+             "min": 1, "max": 65535, "restart": True, "half": True, "placeholder_default": DEFAULT_MODBUS_PORT},
+            {"key": "unit_id", "label": "settings.inverter.unit_id", "type": "int", "default": None, "nullable": True,
              "min": 0, "max": 255, "restart": True, "half": True},
-            {"key": "meter_unit_id", "label": "Smart-Meter Unit-ID", "type": "int", "default": None,
+            {"key": "meter_unit_id", "label": "settings.inverter.meter_unit_id", "type": "int", "default": None,
              "nullable": True, "min": 0, "max": 255, "restart": True, "only_for_types": ["fronius_gen24"]},
-            {"key": "poll_interval", "label": "Abfrageintervall", "type": "int", "unit": "s", "default": 2,
-             "min": 1, "max": 3600, "restart": True,
-             "help": "Wie oft die Daten vom Wechselrichter abgefragt und gespeichert werden."},
+            {"key": "poll_interval", "label": "settings.inverter.poll_interval", "type": "int", "unit": "s",
+             "default": 2, "min": 1, "max": 3600, "restart": True, "help": "settings.inverter.poll_interval_help"},
         ],
     },
     {
         "key": "pv",
-        "label": "PV-Strings",
+        "label": "settings.pv.title",
         "fields": [
-            {"key": "string_orientations", "label": "Eingänge", "type": "orientations", "default": [],
-             "restart": True,
-             "help": "Nur belegte Eingänge aktivieren (wirkt nach einem Neustart). "
-                     "Neigung 0-90°, Azimut: 0 = Süd, -90 = Ost, 90 = West."},
+            {"key": "string_orientations", "label": "settings.pv.string_orientations", "type": "orientations",
+             "default": [], "restart": True, "help": "settings.pv.string_orientations_help"},
         ],
     },
     {
         "key": "battery",
-        "label": "Akku",
-        "note": "Auffindbar z. B. in den Geräte-/Akkudetails der FoxessCloud oder anderen Herstellerangaben.",
+        "label": "settings.battery.title",
+        "note": "settings.battery.note",
         "fields": [
-            {"key": "capacity_kwh", "label": "Nutzbare Kapazität", "type": "float", "unit": "kWh", "default": 0.0,
-             "min": 0, "max": 5000, "step": 0.1, "half": True, "help": "0 = kein Akku."},
-            {"key": "roundtrip_efficiency", "label": "Wirkungsgrad", "type": "float", "unit": "%",
-             "default": 100.0, "min": 50, "max": 100, "step": 0.1, "half": True,
-             "help": "Wirkungsgrad für einen vollen Kreislauf oder \"Round-Trip\""},
+            {"key": "capacity_kwh", "label": "settings.battery.capacity_kwh", "type": "float", "unit": "kWh",
+             "default": 0.0, "min": 0, "max": 5000, "step": 0.1, "half": True,
+             "help": "settings.battery.capacity_kwh_help"},
+            {"key": "roundtrip_efficiency", "label": "settings.battery.roundtrip_efficiency", "type": "float",
+             "unit": "%", "default": 100.0, "min": 50, "max": 100, "step": 0.1, "half": True,
+             "help": "settings.battery.roundtrip_efficiency_help"},
         ],
     },
     {
         "key": "grid",
-        "label": "Netz-Kalibrierung",
-        "note": "Zählerstände, ab denen Kosten und Einnahmen berechnet werden, z. B. der Stand bei Inbetriebnahme.",
+        "label": "settings.grid.title",
+        "note": "settings.grid.note",
         "fields": [
-            {"key": "out_offset_kwh", "label": "Zählerstand Einspeisung", "type": "float", "unit": "kWh",
+            {"key": "out_offset_kwh", "label": "settings.grid.out_offset_kwh", "type": "float", "unit": "kWh",
              "default": 0.0, "min": 0, "step": 0.1, "half": True},
-            {"key": "in_offset_kwh", "label": "Zählerstand Netzbezug", "type": "float", "unit": "kWh",
+            {"key": "in_offset_kwh", "label": "settings.grid.in_offset_kwh", "type": "float", "unit": "kWh",
              "default": 0.0, "min": 0, "step": 0.1, "half": True},
         ],
     },
     {
         "key": "location",
-        "label": "Standort",
-        "note": "Bestimmt den Ort für die Wetterprognose. Koordinaten lassen sich in den meisten Karten "
-                "durch Klicken auf einen leeren Punkt anzeigen.",
+        "label": "settings.location.title",
+        "note": "settings.location.note",
         "fields": [
-            {"key": "lat", "label": "Breitengrad", "type": "float", "default": None, "required": True,
+            {"key": "lat", "label": "settings.location.lat", "type": "float", "default": None, "required": True,
              "min": -90, "max": 90, "step": 0.0001, "half": True},
-            {"key": "lon", "label": "Längengrad", "type": "float", "default": None, "required": True,
+            {"key": "lon", "label": "settings.location.lon", "type": "float", "default": None, "required": True,
              "min": -180, "max": 180, "step": 0.0001, "half": True},
         ],
     },
     {
         "key": "tariffs",
-        "label": "Tarife",
-        "note": "Für die Berechnung der Ersparnisse.",
+        "label": "settings.tariffs.title",
+        "note": "settings.tariffs.note",
         "fields": [
-            {"key": "import_price_ct_per_kwh", "label": "Bezugspreis", "type": "float", "unit": "ct/kWh",
-             "default": 30.0, "min": 0, "step": 0.01, "half": True},
-            {"key": "export_price_ct_per_kwh", "label": "Einspeisevergütung", "type": "float", "unit": "ct/kWh",
-             "default": 8.0, "min": 0, "step": 0.01, "half": True},
+            {"key": "import_price_per_kwh", "label": "settings.tariffs.import_price_per_kwh", "type": "float",
+             "unit": "\u00a4/kWh", "default": 0.30, "min": 0, "step": 0.0001, "half": True},
+            {"key": "export_price_per_kwh", "label": "settings.tariffs.export_price_per_kwh", "type": "float",
+             "unit": "\u00a4/kWh", "default": 0.08, "min": 0, "step": 0.0001, "half": True},
+        ],
+    },
+    {
+        "key": "locale",
+        "label": "settings.locale.title",
+        "note": "settings.locale.note",
+        "fields": [
+            {"key": "language", "label": "settings.locale.language", "type": "choice", "default": AUTO,
+             "choices": [AUTO, *SUPPORTED_LANGUAGES], "translate_choices": True, "reload": True, "half": True,
+             "choice_labels": {AUTO: "settings.locale.auto", "de": "language.de", "en": "language.en"}},
+            {"key": "number_format", "label": "settings.locale.number_format", "type": "choice", "default": AUTO,
+             "choices": [AUTO, "de-DE", "en-US", "fr-FR"], "translate_choices": True, "reload": True,
+             "half": True,
+             "choice_labels": {AUTO: "settings.locale.number_format_auto", "de-DE": "number_format.de-DE",
+                               "en-US": "number_format.en-US", "fr-FR": "number_format.fr-FR"}},
+            {"key": "temperature_unit", "label": "settings.locale.temperature_unit", "type": "choice",
+             "default": AUTO, "choices": [AUTO, "celsius", "fahrenheit"], "translate_choices": True,
+             "reload": True, "half": True,
+             "choice_labels": {AUTO: "settings.locale.auto", "celsius": "unit.celsius",
+                               "fahrenheit": "unit.fahrenheit"}},
+            {"key": "precipitation_unit", "label": "settings.locale.precipitation_unit", "type": "choice",
+             "default": AUTO, "choices": [AUTO, "mm", "inch"], "translate_choices": True, "reload": True,
+             "half": True,
+             "choice_labels": {AUTO: "settings.locale.auto", "mm": "unit.mm", "inch": "unit.inch"}},
+            {"key": "currency_symbol", "label": "settings.locale.currency_symbol", "type": "string",
+             "default": DEFAULT_CURRENCY_SYMBOL, "reload": True, "half": True,
+             "placeholder_default": DEFAULT_CURRENCY_SYMBOL, "help": "settings.locale.currency_symbol_help"},
         ],
     },
 ]
@@ -142,27 +170,27 @@ def _validate_number(field, raw_value):
     if raw_value is None or (isinstance(raw_value, str) and raw_value.strip() == ""):
         if field.get("nullable") or field.get("required"):
             return None, None
-        return None, "Wert erforderlich"
+        return None, t("error.required")
 
     if isinstance(raw_value, bool):
-        return None, "Ungültige Zahl"
+        return None, t("error.invalid_number")
 
     try:
         number = float(raw_value)
     except (TypeError, ValueError):
-        return None, "Ungültige Zahl"
+        return None, t("error.invalid_number")
     if not math.isfinite(number):
-        return None, "Ungültige Zahl"
+        return None, t("error.invalid_number")
 
     if field["type"] == "int":
         if not number.is_integer():
-            return None, "Ganze Zahl erforderlich"
+            return None, t("error.integer_required")
         number = int(number)
 
     if "min" in field and number < field["min"]:
-        return None, f"Mindestens {field['min']}"
+        return None, t("error.min", value=field["min"])
     if "max" in field and number > field["max"]:
-        return None, f"Höchstens {field['max']}"
+        return None, t("error.max", value=field["max"])
     return number, None
 
 
@@ -177,26 +205,26 @@ def _validate_orientations(raw_value):
     - Extra keys in the entries are dropped.
     """
     if not isinstance(raw_value, list):
-        return None, "Liste erwartet"
+        return None, t("error.list_expected")
 
     orientations = []
     for index, entry in enumerate(raw_value):
         if not isinstance(entry, dict):
-            return None, f"String {index + 1}: ungültiger Eintrag"
+            return None, t("error.orientation_entry", number=index + 1)
         clean_entry = {}
         for name, (lower, upper) in ORIENTATION_LIMITS.items():
             value, error = _validate_number({"type": "float", "min": lower, "max": upper}, entry.get(name))
             if error:
-                return None, f"String {index + 1} {name}: {error}"
+                return None, t("error.orientation_value", number=index + 1, name=name, error=error)
             clean_entry[name] = value
         enabled = entry.get("enabled", True)
         if not isinstance(enabled, bool):
-            return None, f"String {index + 1}: ungültiger Aktiv-Wert"
+            return None, t("error.orientation_enabled", number=index + 1)
         clean_entry["enabled"] = enabled
         orientations.append(clean_entry)
 
     if orientations and not any(entry["enabled"] for entry in orientations):
-        return None, "Mindestens ein Eingang muss aktiv sein"
+        return None, t("error.orientation_none_enabled")
     return orientations, None
 
 
@@ -238,13 +266,13 @@ def validate_field(field, raw_value):
 
     if field_type == "choice":
         if raw_value not in field["choices"]:
-            return None, f"Erlaubt: {', '.join(field['choices'])}"
+            return None, t("error.allowed_values", values=", ".join(field["choices"]))
         return raw_value, None
 
     if raw_value is None:
         return None, None
     if not isinstance(raw_value, str):
-        return None, "Text erwartet"
+        return None, t("error.text_expected")
     stripped = raw_value.strip()
     return (stripped or None), None
 
@@ -263,7 +291,7 @@ def validate_settings(raw_settings, base_settings=None):
     errors = {}
 
     if not isinstance(raw_settings, dict):
-        return clean_settings, {"_": "Objekt erwartet"}
+        return clean_settings, {"_": t("error.object_expected")}
 
     for section_key, field in iter_fields():
         raw_section = raw_settings.get(section_key)

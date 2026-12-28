@@ -44,7 +44,7 @@ function formatPowerWithDirection(value, positiveHint = '', negativeHint = '') {
         directionHint = negativeHint;
     }
 
-    return value + ' W' + directionHint;
+    return formatUnit(value, 'W') + directionHint;
 }
 
 /**
@@ -86,16 +86,17 @@ function createLiveChart(containerId) {
         ],
         series: [
             {
-                label: 'Zeit',
-                value: (plot, value) => 'vor ' + (value == null ? '--' : -value + 's')
+                label: t('series.time'),
+                value: (plot, value) => t('legend.ago', {value: value == null ? '--' : -value + 's'})
             },
-            createPowerSeries('PV', '#ffd100'),
+            createPowerSeries(t('kpi.pv'), '#ffd100'),
             {
-                ...createPowerSeries('Akku', '#11dd00', ' (entlädt)', ' (lädt)'),
+                ...createPowerSeries(t('series.battery'), '#11dd00',
+                    ` (${t('hint.discharging')})`, ` (${t('hint.charging')})`),
                 show: false
             },
-            createPowerSeries('Verbrauch', '#c94545'),
-            createPowerSeries('Netz', '#6c019e', ' (speist ein)', ' (bezieht)')
+            createPowerSeries(t('series.consumption'), '#c94545'),
+            createPowerSeries(t('series.grid'), '#6c019e', ` (${t('hint.feeding_in')})`, ` (${t('hint.drawing')})`)
         ]
     };
 
@@ -153,7 +154,7 @@ function prefillLiveChart() {
                 meter: data.meter_power
             };
         })
-        .catch(error => console.error("Fehler beim Vorbefüllen des Live-Charts:", error));
+        .catch(error => console.error("Failed to prefill the live chart:", error));
 }
 
 function setText(elementId, text) {
@@ -164,38 +165,38 @@ function updateTotalStats() {
     fetch('/api/total_stats')
         .then(response => response.json())
         .then(data => {
-            setText('val-total-pv', data.pv_kwh + " kWh");
-            setText('val-self-sufficiency', data.self_sufficiency_pct + "%");
-            setText('val-self-consumption', data.self_consumption_pct + "%");
-            setText('val-battery-cycles', data.battery_cycles ?? "--");
+            setText('val-total-pv', formatUnit(data.pv_kwh, 'kWh', 1));
+            setText('val-self-sufficiency', formatUnit(data.self_sufficiency_pct, '%', 1));
+            setText('val-self-consumption', formatUnit(data.self_consumption_pct, '%', 1));
+            setText('val-battery-cycles', data.battery_cycles == null ? '--' : formatNumber(data.battery_cycles, 1));
         })
-        .catch(error => console.error("Fehler beim Abrufen der Gesamtstatistik:", error));
+        .catch(error => console.error("Failed to fetch the total stats:", error));
 }
 
 function updateGridTotals() {
     fetch('/api/grid_totals')
         .then(response => response.json())
         .then(data => {
-            setText('val-grid-out', data.grid_out_kwh + " kWh");
-            setText('val-grid-in', data.grid_in_kwh + " kWh");
-            setText('val-self-consumed', data.self_consumed_kwh + " kWh");
-            setText('val-earnings', data.earnings_eur.toFixed(2) + " €");
-            setText('val-expenses', data.expenses_eur.toFixed(2) + " €");
-            setText('val-savings', data.savings_eur.toFixed(2) + " €");
+            setText('val-grid-out', formatUnit(data.grid_out_kwh, 'kWh', 1));
+            setText('val-grid-in', formatUnit(data.grid_in_kwh, 'kWh', 1));
+            setText('val-self-consumed', formatUnit(data.self_consumed_kwh, 'kWh', 1));
+            setText('val-earnings', formatCurrency(data.earnings));
+            setText('val-expenses', formatCurrency(data.expenses));
+            setText('val-savings', formatCurrency(data.savings));
         })
-        .catch(error => console.error("Fehler beim Abrufen der Grid Totals:", error));
+        .catch(error => console.error("Failed to fetch the grid totals:", error));
 }
 
 function updateDailyStats() {
     fetch('/api/daily_stats')
         .then(response => response.json())
         .then(data => {
-            setText('val-today-pv', data.pv_kwh + " kWh");
-            setText('val-today-load', data.load_kwh + " kWh");
-            setText('val-today-grid-in', data.grid_in_kwh + " kWh");
-            setText('val-today-grid-out', data.grid_out_kwh + " kWh");
+            setText('val-today-pv', formatUnit(data.pv_kwh, 'kWh', 2));
+            setText('val-today-load', formatUnit(data.load_kwh, 'kWh', 2));
+            setText('val-today-grid-in', formatUnit(data.grid_in_kwh, 'kWh', 2));
+            setText('val-today-grid-out', formatUnit(data.grid_out_kwh, 'kWh', 2));
         })
-        .catch(error => console.error("Fehler beim Abrufen der Tagesstatistik:", error));
+        .catch(error => console.error("Failed to fetch the daily stats:", error));
 }
 
 /**
@@ -228,15 +229,21 @@ function updateStatusBadge(serverReachable, inverterConnected) {
     }
 
     statusElement.innerHTML =
-        `<span title="Browser">${spriteSvg('icon-laptop', '')}</span>` + linkHtml(serverLinkState) +
-        `<span title="Server">${spriteSvg('icon-server', '')}</span>` + linkHtml(inverterLinkState) +
-        `<span title="Wechselrichter">${spriteSvg('icon-inverter', '')}</span>`;
+        `<span title="${t('status.browser')}">${spriteSvg('icon-laptop', '')}</span>` + linkHtml(serverLinkState) +
+        `<span title="${t('status.server')}">${spriteSvg('icon-server', '')}</span>` + linkHtml(inverterLinkState) +
+        `<span title="${t('status.inverter')}">${spriteSvg('icon-inverter', '')}</span>`;
 
     document.dispatchEvent(new CustomEvent('server-reachability', {detail: {serverReachable}}));
 
     const allUp = serverReachable && inverterConnected;
     statusElement.className = "status-badge " + (allUp ? "status-online" : "status-offline");
-    statusElement.title = allUp ? "Verbunden" : (serverReachable ? "Wechselrichter getrennt" : "Server nicht erreichbar");
+    let statusKey = 'status.server_unreachable';
+    if (allUp) {
+        statusKey = 'status.connected';
+    } else if (serverReachable) {
+        statusKey = 'status.inverter_disconnected';
+    }
+    statusElement.title = t(statusKey);
 }
 
 /**
@@ -254,7 +261,7 @@ function formatPvStrings(data) {
         return '';
     }
 
-    return stringKeys.map(key => data[key] ?? '--').join(' / ') + " W";
+    return stringKeys.map(key => (data[key] == null ? '--' : formatNumber(data[key]))).join(' / ') + ' W';
 }
 
 /**
@@ -276,7 +283,7 @@ function getBatteryPowerColor(batteryPower) {
 /**
  * Fills the live KPI cards from one sample.
  * - PV shows the total plus a secondary line with the individual strings, only if more than one string exists.
- * - Grid shows the absolute value; the title switches between "Netzbezug" (import) and "Einspeisung".
+ * - Grid shows the absolute value; the title switches between grid import and feed-in.
  * - Battery power is colored by direction (discharging / charging / idle).
  */
 function updateKpis(data, pvPower, loadPower, batteryPower, meterPower) {
@@ -284,15 +291,15 @@ function updateKpis(data, pvPower, loadPower, batteryPower, meterPower) {
     const meterTitleElement = document.getElementById('title-meter');
     const batteryPowerElement = document.getElementById('val-bat-pwr');
 
-    setText('val-pv', pvPower + " W");
+    setText('val-pv', formatUnit(pvPower, 'W'));
     setText('val-pv-strings', formatPvStrings(data));
-    setText('val-load', loadPower + " W");
-    setText('val-meter', Math.abs(meterPower) + " W");
+    setText('val-load', formatUnit(loadPower, 'W'));
+    setText('val-meter', formatUnit(Math.abs(meterPower), 'W'));
 
-    meterTitleElement.innerText = isGridImport ? "Netzbezug" : "Einspeisung";
+    meterTitleElement.innerText = isGridImport ? t('kpi.grid_import') : t('kpi.grid_export');
     meterTitleElement.style.color = isGridImport ? "#b89c94" : "#a2b894";
 
-    batteryPowerElement.innerText = batteryPower + " W";
+    batteryPowerElement.innerText = formatUnit(batteryPower, 'W');
     batteryPowerElement.style.color = getBatteryPowerColor(batteryPower);
 }
 
@@ -379,6 +386,6 @@ function updateDashboard() {
         })
         .catch(error => {
             updateStatusBadge(false, false);
-            console.error("Fehler beim Abrufen der Live-Daten:", error);
+            console.error("Failed to fetch the live data:", error);
         });
 }

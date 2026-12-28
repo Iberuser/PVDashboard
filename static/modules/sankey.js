@@ -1,14 +1,14 @@
 const SANKEY_NODES = {
     left: [
-        {id: 'pv', label: 'PV', color: '#f59e0b'},
-        {id: 'batOut', label: 'Akku', color: '#10b981'},
-        {id: 'gridIn', label: 'Netz', color: '#aa00ff'}
+        {id: 'pv', label: t('kpi.pv'), color: '#f59e0b'},
+        {id: 'batOut', label: t('series.battery'), color: '#10b981'},
+        {id: 'gridIn', label: t('series.grid'), color: '#aa00ff'}
     ],
     right: [
-        {id: 'load', label: 'Verbrauch', color: '#c94545'},
-        {id: 'batIn', label: 'Akku', color: '#10b981'},
-        {id: 'gridOut', label: 'Netz', color: '#aa00ff'},
-        {id: 'loss', label: 'Verluste', color: '#64748b'}
+        {id: 'load', label: t('series.consumption'), color: '#c94545'},
+        {id: 'batIn', label: t('series.battery'), color: '#10b981'},
+        {id: 'gridOut', label: t('series.grid'), color: '#aa00ff'},
+        {id: 'loss', label: t('series.losses'), color: '#64748b'}
     ]
 };
 
@@ -196,7 +196,7 @@ class SankeyChart {
 
             context.fillStyle = fontColor;
             context.fillText(node.label, labelX, centerY - 8);
-            context.fillText(Math.round(node.value) + ' W', labelX, centerY + 8);
+            context.fillText(formatUnit(node.value, 'W'), labelX, centerY + 8);
         }
     }
 

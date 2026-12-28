@@ -5,9 +5,7 @@ const labeledAxis = (label, extra = {}) => ({ ...UPLOT_AXIS, label, labelFont: '
 const legendTime = (u, v) => {
     if (v == null) return '--';
     const d = new Date(v * 1000);
-    const pad = n => String(n).padStart(2, '0');
-    const wd = d.toLocaleDateString('de-DE', { weekday: 'short' });
-    return `${wd} ${pad(d.getDate())}.${pad(d.getMonth() + 1)}. ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${formatWeekday(d)} ${formatDayMonth(d)} ${formatClockTime(d)}`;
 };
 
 function hideLegendRows(u, indices) {

@@ -6,18 +6,18 @@ const RANGE_LIGHTNESS = [45, 62];
 const RANGE_STRENGTH_WITHOUT_REFERENCE = 0.5;
 
 const DAY_TYPES = {
-    clear: {icon: '☀️', label: 'Sonnig'},
-    broken: {icon: '⛅', label: 'Wechselhaft'},
-    overcast: {icon: '☁️', label: 'Bewölkt'},
+    clear: {icon: '☀️', label: t('forecast.day_clear')},
+    broken: {icon: '⛅', label: t('forecast.day_broken')},
+    overcast: {icon: '☁️', label: t('forecast.day_overcast')},
 }; // 🌤️ 🌦️ 🌧️
 
 const VERDICT_TEXTS = {
-    stable: 'Prognose stabil',
-    partly: 'Prognose teilweise unsicher',
-    unreliable: 'Prognose unzuverlässig',
+    stable: t('forecast.verdict_stable'),
+    partly: t('forecast.verdict_partly'),
+    unreliable: t('forecast.verdict_unreliable'),
 };
 
-const formatKwh = energyWh => (energyWh / 1000).toFixed(1);
+const formatKwh = energyWh => formatNumber(energyWh / 1000, 1);
 
 const toLocalDayKey = date => [
     date.getFullYear(),
@@ -26,15 +26,16 @@ const toLocalDayKey = date => [
 ].join('-');
 
 /**
- * Label for a forecast day: "Heute" for the local current date, otherwise the short German weekday (e.g. "Fr").
+ * Label for a forecast day: the translated "today" for the local current date, otherwise the short weekday
+ * in the page language (e.g. "Fr" / "Fri").
  *
  * @param {string} dayKey  "YYYY-MM-DD"
  */
 function formatDayName(dayKey) {
     if (dayKey === toLocalDayKey(new Date())) {
-        return 'Heute';
+        return t('forecast.today');
     }
-    return new Date(dayKey + 'T12:00').toLocaleDateString('de-DE', {weekday: 'short'}).replace('.', '');
+    return formatWeekday(new Date(dayKey + 'T12:00'));
 }
 
 /**
@@ -70,7 +71,7 @@ function renderRange(day, bestDayWh) {
     const highColor = rangeBoundColor(day.highWh, bestDayWh);
 
     return `
-        <span class="forecast-range" title="Pessimistisch – optimistisch (P10 – P90)">
+        <span class="forecast-range" title="${t('forecast.range_title')}">
             <span style="color: ${lowColor}">${formatKwh(day.lowWh)}</span>
             –
             <span style="color: ${highColor}">${formatKwh(day.highWh)}</span>
@@ -99,19 +100,25 @@ function renderCorrectionNote(nowcastRatio, coefficientOfVariation) {
     const isBetter = nowcastRatio > 1;
     const deviationPercent = Math.round(Math.abs(nowcastRatio - 1) * 100);
     const fluctuationHint = coefficientOfVariation != null && coefficientOfVariation > STRONG_FLUCTUATION_CV
-        ? ' (stark schwankend, Korrektur unsicher)'
+        ? t('forecast.fluctuation_hint')
         : '';
 
     const [minRatio, maxRatio] = NOWCAST_RATIO_RANGE;
-    const explanation = `Ist / Prognose der letzten ${NOWCAST_LOOKBACK_MIN} min: ${nowcastRatio.toFixed(2)} `
-        + `(begrenzt auf ${minRatio}–${maxRatio}). Die Korrektur wirkt vor allem auf die nächsten 1–2 Stunden `
-        + 'und klingt danach ab.';
+    const explanation = t('forecast.correction_explanation', {
+        minutes: NOWCAST_LOOKBACK_MIN,
+        ratio: formatNumber(nowcastRatio, 2),
+        min: formatNumber(minRatio, 2, 0),
+        max: formatNumber(maxRatio, 2, 0),
+    });
+    const summaryText = t(isBetter ? 'forecast.correction_up' : 'forecast.correction_down', {
+        percent: deviationPercent,
+        hint: fluctuationHint,
+    });
 
     return `
         <details class="forecast-correction ${isBetter ? 'forecast-correction-up' : 'forecast-correction-down'}">
             <summary>
-                ${isBetter ? '↑' : '↓'} Läuft ~${deviationPercent} % ${isBetter ? 'besser' : 'schwächer'} als erwartet,
-                Prognose wird nach ${isBetter ? 'oben' : 'unten'} korrigiert${fluctuationHint} ⓘ
+                ${isBetter ? '↑' : '↓'} ${summaryText} ⓘ
             </summary>
             <div class="forecast-correction-info">${explanation}</div>
         </details>`;
@@ -175,7 +182,7 @@ function renderForecastCard(days, bestDayWh, nowcastRatio, coefficientOfVariatio
     }
 
     if (!days || days.length === 0) {
-        container.innerHTML = '<div class="forecast-empty">Keine Prognosedaten</div>';
+        container.innerHTML = `<div class="forecast-empty">${t('message.no_forecast')}</div>`;
         return;
     }
 

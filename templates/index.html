@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="{{ language }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,7 +16,11 @@
         window.PV_STRING_ORIENTATIONS = {{ pv_string_orientations | tojson }};
         window.SETUP_REQUIRED = {{ setup_required | tojson }};
         window.SETTINGS_STATE = {{ settings_state | tojson }};
+        window.I18N = {{ translations | tojson }};
+        window.LOCALE_SETTINGS = {{ locale_settings | tojson }};
+        window.CURRENCY_SYMBOL = {{ currency_symbol | tojson }};
     </script>
+    <script src="{{ url_for('static', filename='modules/i18n.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/uplotUtils.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/tabNavigation.js') }}"></script>
     <script src="{{ url_for('static', filename='modules/sankey.js') }}"></script>
@@ -80,6 +84,9 @@
         <symbol id="icon-euro" viewBox="0 0 24 24">
             <path d="M18 6.5A7 7 0 0 0 7 12a7 7 0 0 0 11 5.5M4 10h10M4 14h10"/>
         </symbol>
+        <symbol id="icon-language" viewBox="0 0 20 20">
+            <path fill="currentColor" stroke="none" d="m17.835 19-1.248-3h-4.174l-1.248 3.001H9l4.577-11.005h1.846L20 19zm-4.59-5h2.51L14.5 10.982zM7.618 3H12v2H9.991a8.5 8.5 0 0 1-1.423 4.02q-.24.358-.528.707.634.367 1.379.711l.908.42-.839 1.816-.907-.42a18 18 0 0 1-2.026-1.09c-1.255.979-2.912 1.8-5.076 2.31l-.973.228-.458-1.946.973-.23c1.631-.383 2.885-.954 3.85-1.608C3.29 8.527 2.317 6.884 2.065 5H0V3h5.382l-.724-1.447 1.79-.895L7.617 3ZM4.094 5c.243 1.282.974 2.489 2.29 3.586A6.540 6.540 0 0 0 7.980 5z"/>
+        </symbol>
         <symbol id="icon-wifi" viewBox="0 0 24 24">
             <path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01"/>
         </symbol>
@@ -101,32 +108,32 @@
 
     <nav class="tabs">
         <button class="tab-btn active" data-tab="tab-live" onclick="openTab(event, 'tab-live')">
-            <svg><use href="#icon-monitoring"/></svg>Monitoring
+            <svg><use href="#icon-monitoring"/></svg>{{ t('tab.monitoring') }}
         </button>
         <button class="tab-btn tab-secondary" data-tab="tab-verlauf" onclick="openTab(event, 'tab-verlauf')">
-            <svg><use href="#icon-history"/></svg>Historie
+            <svg><use href="#icon-history"/></svg>{{ t('tab.history') }}
         </button>
         <button class="tab-btn tab-secondary" data-tab="tab-hourly" onclick="openTab(event, 'tab-hourly')">
-            <svg><use href="#icon-average"/></svg>Durchschnitte
+            <svg><use href="#icon-average"/></svg>{{ t('tab.averages') }}
         </button>
         <div class="tab-dropdown">
             <button id="tab-more" class="tab-btn" onclick="toggleTabMenu(event)" aria-haspopup="true" aria-expanded="false">
-                <span id="tab-more-label">Mehr</span><svg><use href="#icon-chevron"/></svg>
+                <span id="tab-more-label">{{ t('tab.more') }}</span><svg><use href="#icon-chevron"/></svg>
             </button>
             <div id="tab-menu" class="tab-menu">
                 <button class="tab-btn" data-tab="tab-verlauf" onclick="openTab(event, 'tab-verlauf')">
-                    <svg><use href="#icon-history"/></svg>Historie
+                    <svg><use href="#icon-history"/></svg>{{ t('tab.history') }}
                 </button>
                 <button class="tab-btn" data-tab="tab-hourly" onclick="openTab(event, 'tab-hourly')">
-                    <svg><use href="#icon-average"/></svg>Durchschnitte
+                    <svg><use href="#icon-average"/></svg>{{ t('tab.averages') }}
                 </button>
                 <button class="tab-btn" data-tab="tab-settings" onclick="openTab(event, 'tab-settings')">
-                    <svg><use href="#icon-gear"/></svg>Einstellungen
+                    <svg><use href="#icon-gear"/></svg>{{ t('tab.settings') }}
                 </button>
             </div>
         </div>
-        <span id="status" class="status-badge status-offline">VERBINDUNG...</span>
-        <button class="tab-btn tab-settings tab-secondary" data-tab="tab-settings" onclick="openTab(event, 'tab-settings')" title="Einstellungen" aria-label="Einstellungen">
+        <span id="status" class="status-badge status-offline">{{ t('status.connecting') }}</span>
+        <button class="tab-btn tab-settings tab-secondary" data-tab="tab-settings" onclick="openTab(event, 'tab-settings')" title="{{ t('tab.settings') }}" aria-label="{{ t('tab.settings') }}">
             <svg><use href="#icon-gear"/></svg>
         </button>
     </nav>
@@ -135,16 +142,16 @@
         <div id="left">
             <div class="chart-card" id="metrics-card">
                 <div>
-                    <div class="kpi-title">PV</div>
+                    <div class="kpi-title">{{ t('kpi.pv') }}</div>
                     <div class="kpi-value" id="val-pv">-- W</div>
                     <div class="kpi-title" id="val-pv-strings" style="font-size: 1rem; color: #ffebbc;"></div>
                 </div>
                 <div>
-                    <div class="kpi-title">Verbrauch</div>
+                    <div class="kpi-title">{{ t('kpi.consumption') }}</div>
                     <div class="kpi-value" id="val-load">-- W</div>
                 </div>
                 <div>
-                    <div class="kpi-title" id="title-meter">Netz</div>
+                    <div class="kpi-title" id="title-meter">{{ t('kpi.grid') }}</div>
                     <div class="kpi-value" id="val-meter">-- W</div>
                 </div>
             </div>
@@ -159,65 +166,65 @@
 
             <div id="earnings" class="chart-card">
                 <div>
-                    <div class="kpi-title">Einnahmen</div>
+                    <div class="kpi-title">{{ t('kpi.earnings') }}</div>
                     <div class="kpi-value" id="val-grid-out" style="font-size: 18px; color: #c8ccdc">-- kWh</div>
-                    <div class="kpi-value" id="val-earnings" style="color: #10b981;">-- €</div>
+                    <div class="kpi-value" id="val-earnings" style="color: #10b981;">-- {{ currency_symbol }}</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Ausgaben</div>
+                    <div class="kpi-title">{{ t('kpi.expenses') }}</div>
                     <div class="kpi-value" id="val-grid-in" style="font-size: 18px; color: #c8ccdc">-- kWh</div>
-                    <div class="kpi-value" id="val-expenses" style="color: #ef4444;">-- €</div>
+                    <div class="kpi-value" id="val-expenses" style="color: #ef4444;">-- {{ currency_symbol }}</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Ersparnis</div>
+                    <div class="kpi-title">{{ t('kpi.savings') }}</div>
                     <div class="kpi-value" id="val-self-consumed" style="font-size: 18px; color: #c8ccdc">-- kWh</div>
-                    <div class="kpi-value" id="val-savings" style="color: #fbbf24;">-- €</div>
+                    <div class="kpi-value" id="val-savings" style="color: #fbbf24;">-- {{ currency_symbol }}</div>
                 </div>
             </div>
 
             <div class="chart-card" id="forecast-card">
-                <div class="kpi-title">Prognose</div>
+                <div class="kpi-title">{{ t('kpi.forecast') }}</div>
                 <div id="forecast-days">--</div>
             </div>
         </div>
 
         <div id="center">
             <div class="chart-card kpi-row" id="today-card">
-                <div class="kpi-row-title">Heute</div>
+                <div class="kpi-row-title">{{ t('kpi.today') }}</div>
                 <div>
-                    <div class="kpi-title">PV</div>
+                    <div class="kpi-title">{{ t('kpi.pv') }}</div>
                     <div class="kpi-value" id="val-today-pv" style="color: #ffd100;">-- kWh</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Verbrauch</div>
+                    <div class="kpi-title">{{ t('kpi.consumption') }}</div>
                     <div class="kpi-value" id="val-today-load" style="color: #c94545;">-- kWh</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Netzbezug</div>
+                    <div class="kpi-title">{{ t('kpi.grid_import') }}</div>
                     <div class="kpi-value" id="val-today-grid-in" style="color: #aa00ff;">-- kWh</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Einspeisung</div>
+                    <div class="kpi-title">{{ t('kpi.grid_export') }}</div>
                     <div class="kpi-value" id="val-today-grid-out" style="color: #d084ff;">-- kWh</div>
                 </div>
             </div>
 
             <div class="chart-card kpi-row" id="total-card">
-                <div class="kpi-row-title">Gesamt</div>
+                <div class="kpi-row-title">{{ t('kpi.total') }}</div>
                 <div>
-                    <div class="kpi-title">PV</div>
+                    <div class="kpi-title">{{ t('kpi.pv') }}</div>
                     <div class="kpi-value" id="val-total-pv" style="color: #ffd100;">-- kWh</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Autarkie</div>
+                    <div class="kpi-title">{{ t('kpi.self_sufficiency') }}</div>
                     <div class="kpi-value" id="val-self-sufficiency" style="color: #10b981;">--%</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Eigenverbrauch</div>
+                    <div class="kpi-title">{{ t('kpi.self_consumption') }}</div>
                     <div class="kpi-value" id="val-self-consumption" style="color: #f59e0b;">--%</div>
                 </div>
                 <div>
-                    <div class="kpi-title">Akku-Zyklen</div>
+                    <div class="kpi-title">{{ t('kpi.battery_cycles') }}</div>
                     <div class="kpi-value" id="val-battery-cycles" style="color: #11dd00;">--</div>
                 </div>
             </div>

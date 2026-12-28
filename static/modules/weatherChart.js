@@ -62,7 +62,7 @@ function drawNowLine(plot) {
 }
 
 /**
- * X-axis tick labels "HH:MM", with the date "DD.MM." added below the first tick of every new day.
+ * X-axis tick labels "HH:MM", with the date (locale day/month order) added below the first tick of every new day.
  */
 function formatTimeAxisTicks(plot, tickValues) {
     const pad = number => String(number).padStart(2, '0');
@@ -74,7 +74,7 @@ function formatTimeAxisTicks(plot, tickValues) {
         const day = date.toDateString();
         const isNewDay = day !== previousDay;
         previousDay = day;
-        return isNewDay ? `${time}\n${pad(date.getDate())}.${pad(date.getMonth() + 1)}.` : time;
+        return isNewDay ? `${time}\n${formatDayMonth(date)}` : time;
     });
 }
 
@@ -94,7 +94,7 @@ function cloudFill(plot) {
 
 /**
  * Creates the weather / forecast chart (rain, clouds, temperature, PV, radiation, battery SoC).
- * Measured series and their forecast counterparts (PV / PV-Prognose, Akku / Akku-Prognose) share one legend row:
+ * Measured series and their forecast counterparts (PV / PV forecast, battery / battery forecast) share one legend row:
  * the measured row shows the forecast value where no measurement exists, and toggling it toggles both.
  *
  * @param {string} containerId  DOM id of the chart container
@@ -102,12 +102,11 @@ function cloudFill(plot) {
  */
 function createWeatherChart(containerId) {
     const container = document.getElementById(containerId);
-    const formatValue = (unit, digits = 0) => (plot, value) =>
-        value == null ? '--' : value.toFixed(digits) + ' ' + unit;
+    const formatValue = (unit, digits = 0) => (plot, value) => formatUnit(value, unit, digits);
 
     const withForecastFallback = unit => (plot, value, seriesIndex, dataIndex) => {
         const shownValue = value ?? (dataIndex == null ? null : plot.data[seriesIndex + 1][dataIndex]);
-        return shownValue == null ? '--' : shownValue.toFixed(0) + ' ' + unit;
+        return formatUnit(shownValue, unit);
     };
 
     // Measured series index → forecast series index sharing its legend row
@@ -125,9 +124,10 @@ function createWeatherChart(containerId) {
             return '--';
         }
         const date = new Date(value * 1000);
-        const weekday = date.toLocaleDateString('de-DE', { weekday: 'long' }).replace('.', '');
-        return `${weekday}\u2003${date.getHours()} Uhr`;
+        return t('legend.weekday_hour', { weekday: formatWeekday(date, 'long'), hour: date.getHours() });
     };
+
+    const freezingPoint = convertTemperature(0);
 
     const options = {
         width: container.clientWidth || 600,
@@ -138,15 +138,18 @@ function createWeatherChart(containerId) {
             x: { time: true },
             W: { range: (plot, min, max) => [0, Math.max(1000, max || 0)] },
             pct: { range: [0, 100] },
-            temp: { range: (plot, min, max) => [Math.min(0, min ?? 0) - 2, (max ?? 20) + 2] },
-            mm: { range: (plot, min, max) => [0, Math.max(4, (max || 0) * 2)] },
+            temp: {
+                range: (plot, min, max) =>
+                    [Math.min(freezingPoint, min ?? freezingPoint) - 2, (max ?? convertTemperature(20)) + 2],
+            },
+            mm: { range: (plot, min, max) => [0, Math.max(convertPrecipitation(4), (max || 0) * 2)] },
             rad: { range: (plot, min, max) => [0, Math.max(1000, max || 0)] },
         },
         axes: [
             { ...UPLOT_AXIS, size: 50, values: formatTimeAxisTicks },
             {
                 ...UPLOT_AXIS, scale: 'W', size: 55,
-                values: (plot, tickValues) => tickValues.map(tick => +(tick / 1000).toFixed(1) + ' kW'),
+                values: (plot, tickValues) => tickValues.map(tick => formatUnit(tick / 1000, 'kW', 1, 0)),
             },
             {
                 ...UPLOT_AXIS, scale: 'pct', side: 1, size: 45, grid: { show: false },
@@ -154,25 +157,32 @@ function createWeatherChart(containerId) {
             },
         ],
         series: [
-            { label: 'Zeit', value: formatLegendTime },
+            { label: t('series.time'), value: formatLegendTime },
             {
-                label: 'Regen', scale: 'mm', stroke: '#3b82f6', fill: '#3b82f680', width: 1,
-                paths: uPlot.paths.bars({ size: [0.8, 20] }), points: { show: false }, value: formatValue('mm', 1),
+                label: t('series.rain'), scale: 'mm', stroke: '#3b82f6', fill: '#3b82f680', width: 1,
+                paths: uPlot.paths.bars({ size: [0.8, 20] }), points: { show: false },
+                value: formatValue(PRECIPITATION_SYMBOL, PRECIPITATION_DIGITS),
             },
             {
-                label: 'Wolken', scale: 'pct', stroke: '#94a3b8', width: 1.5, dash: [4, 3],
+                label: t('series.clouds'), scale: 'pct', stroke: '#94a3b8', width: 1.5, dash: [4, 3],
                 value: formatValue('%'), fill: cloudFill,
             },
-            { label: 'Temp.', scale: 'temp', stroke: '#f97316', width: 1.5, show: false, value: formatValue('°C', 1) },
-            { label: 'PV', scale: 'W', stroke: '#ffd100', width: 2, value: withForecastFallback('W') },
-            { label: 'PV-Prognose', scale: 'W', stroke: '#ffd100', width: 2, dash: [6, 4], value: formatValue('W') },
             {
-                label: 'Strahlung', scale: 'rad', stroke: '#fb923c', width: 1.5, show: false,
+                label: t('series.temperature'), scale: 'temp', stroke: '#f97316', width: 1.5, show: false,
+                value: formatValue(TEMPERATURE_SYMBOL, 1),
+            },
+            { label: t('kpi.pv'), scale: 'W', stroke: '#ffd100', width: 2, value: withForecastFallback('W') },
+            {
+                label: t('series.pv_forecast'), scale: 'W', stroke: '#ffd100', width: 2, dash: [6, 4],
+                value: formatValue('W'),
+            },
+            {
+                label: t('series.radiation'), scale: 'rad', stroke: '#fb923c', width: 1.5, show: false,
                 value: formatValue('W/m²'),
             },
-            { label: 'Akku', scale: 'pct', stroke: '#11dd00', width: 2, value: withForecastFallback('%') },
+            { label: t('series.battery'), scale: 'pct', stroke: '#11dd00', width: 2, value: withForecastFallback('%') },
             {
-                label: 'Akku-Prognose', scale: 'pct', stroke: '#11dd00', width: 2, dash: [6, 4],
+                label: t('series.battery_forecast'), scale: 'pct', stroke: '#11dd00', width: 2, dash: [6, 4],
                 value: formatValue('%'),
             },
         ],
@@ -330,7 +340,7 @@ async function loadNowcastWindow() {
     try {
         return await fetchJson(`/api/nowcast?minutes=${NOWCAST_LOOKBACK_MIN}`);
     } catch (error) {
-        console.error('Fehler beim Abrufen der Nowcast-Daten:', error);
+        console.error('Failed to fetch the nowcast data:', error);
         return null;
     }
 }
@@ -366,9 +376,9 @@ async function renderForecast(resetScales) {
 
     weatherChart.setData([
         visible(hourStarts),
-        visible(weather.precipitation),
+        visible(weather.precipitation.map(convertPrecipitation)),
         visible(weather.cloud_cover),
-        visible(weather.temperature_2m),
+        visible(weather.temperature_2m.map(convertTemperature)),
         visible(actualPv),
         visible(forecast),
         visible(stringRadiation[0]),
@@ -389,7 +399,7 @@ async function updateWeatherChart() {
         }
         await renderForecast(true);
     } catch (error) {
-        console.error('Fehler beim Abrufen der Wetterdaten:', error);
+        console.error('Failed to fetch the weather data:', error);
     }
 }
 
@@ -397,7 +407,7 @@ function initializeWeatherChart() {
     weatherChart = createWeatherChart('chart-weather');
     updateWeatherChart();
     setInterval(updateWeatherChart, WEATHER_REFRESH_MS);
-    setInterval(() => renderForecast(false).catch(error => console.error('Fehler bei der Prognose:', error)),
+    setInterval(() => renderForecast(false).catch(error => console.error('Failed to render the forecast:', error)),
         NOWCAST_REFRESH_MS);
     setInterval(() => weatherChart.redraw(false), 60 * 1000);
 }
