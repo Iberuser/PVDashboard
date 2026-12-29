@@ -735,7 +735,8 @@ h3 {
     gap: 6px;
 }
 
-.chart-toolbar button {
+.chart-toolbar button,
+.chart-toolbar select {
     background: #1e293b;
     color: #cbd5e1;
     border: 1px solid #475569;

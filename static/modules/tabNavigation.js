@@ -288,6 +288,8 @@ function loadTelemetryChart() {
 }
 
 
+const HOURLY_MODE_UNITS = {hourly: 'hour', monthly: 'month', yearly: 'year'};
+
 const hourlyColumnDefs = {
     pv_total_power: {name: t('kpi.pv'), color: '#ffd100', group: 'main'},
     total_charging_capacity: {name: t('series.battery_charge'), color: '#11dd00', group: 'main'},
@@ -300,9 +302,9 @@ const hourlyColumnDefs = {
 };
 
 /**
- * Loads hourly energy data and renders it as grouped, stacked bar chart.
+ * Loads hourly / monthly / yearly energy data and renders it as grouped, stacked bar chart.
  *
- * Each hour gets one bar per group; within a group, positive values stack
+ * Each label (hour, month or year) gets one bar per group; within a group, positive values stack
  * upwards and negative values stack downwards from zero.
  *
  * Special cases:
@@ -311,26 +313,59 @@ const hourlyColumnDefs = {
  * - Hidden series (legend toggle) are skipped when drawing, but the y range
  *   is computed once from all series (+5 % headroom) and does not change.
  * - Empty responses show a message instead of a chart.
+ * - A toolbar dropdown switches between hourly / monthly / yearly mode (persisted in
+ *   localStorage 'hourlyMode'); partial years are marked with '*'.
  */
 function loadHourlyChart() {
     const chartDiv = document.getElementById('chart-hourly');
+    let resizeObserver = null;
+    let chart = null;
 
-    fetch('/api/data/hourly')
+    const toolbar = document.createElement('div');
+    toolbar.className = 'chart-toolbar';
+    const modeSelect = document.createElement('select');
+    for (const mode of Object.keys(HOURLY_MODE_UNITS)) {
+        modeSelect.add(new Option(t(`toolbar.mode_${mode}`), mode));
+    }
+    const storedMode = localStorage.getItem('hourlyMode');
+    modeSelect.value = Object.hasOwn(HOURLY_MODE_UNITS, storedMode) ? storedMode : 'hourly';
+    toolbar.appendChild(modeSelect);
+
+    const destroyChart = () => {
+        if (resizeObserver) {
+            resizeObserver.disconnect();
+        }
+        if (chart) {
+            chart.destroy();
+        }
+        resizeObserver = null;
+        chart = null;
+    };
+
+    const load = mode => fetch('/api/data/hourly?mode=' + mode)
         .then(response => response.json())
         .then(data => {
-            if (!data || !data.hours || data.hours.length === 0) {
-                chartDiv.innerText = t('message.no_data');
+            // Drop stale responses when the mode was switched while this request was pending
+            if (mode !== modeSelect.value) {
                 return;
             }
+            destroyChart();
+            if (!data || !data.labels || data.labels.length === 0) {
+                chartDiv.innerText = t('message.no_data');
+                chartDiv.appendChild(toolbar);
+                return;
+            }
+
+            const formatLabel = index => formatAverageLabel(mode, data, index);
 
             const columnDefs = data.columns.map(column =>
                 hourlyColumnDefs[column] || {name: column, color: '#aaaaaa', group: 'main'});
             const groups = [...new Set(columnDefs.map(definition => definition.group))];
-            const hourIndices = data.hours.map((hour, index) => index);
+            const labelIndices = data.labels.map((label, index) => index);
 
             let maxPositive = 0;
             let minNegative = 0;
-            for (let hourIndex = 0; hourIndex < hourIndices.length; hourIndex++) {
+            for (let labelIndex = 0; labelIndex < labelIndices.length; labelIndex++) {
                 for (const group of groups) {
                     let positiveSum = 0;
                     let negativeSum = 0;
@@ -338,7 +373,7 @@ function loadHourlyChart() {
                         if (columnDefs[seriesIndex].group !== group) {
                             return;
                         }
-                        const value = data[column][hourIndex] || 0;
+                        const value = data[column][labelIndex] || 0;
                         if (value >= 0) {
                             positiveSum += value;
                         } else {
@@ -359,13 +394,13 @@ function loadHourlyChart() {
                 context.rect(left, top, width, height);
                 context.clip();
 
-                // 80 % of the hour slot is used for bars, the rest is spacing
+                // 80 % of the label slot is used for bars, the rest is spacing
                 const slotWidth = (plot.valToPos(1, 'x', true) - plot.valToPos(0, 'x', true)) * 0.8;
                 const barWidth = slotWidth / groups.length;
                 const zeroY = plot.valToPos(0, 'y', true);
 
-                for (let hourIndex = 0; hourIndex < hourIndices.length; hourIndex++) {
-                    const slotStart = plot.valToPos(hourIndex, 'x', true) - slotWidth / 2;
+                for (let labelIndex = 0; labelIndex < labelIndices.length; labelIndex++) {
+                    const slotStart = plot.valToPos(labelIndex, 'x', true) - slotWidth / 2;
 
                     groups.forEach((group, groupIndex) => {
                         let positiveSum = 0;
@@ -375,7 +410,7 @@ function loadHourlyChart() {
                             if (columnDefs[seriesIndex].group !== group || !plot.series[seriesIndex + 1].show) {
                                 return;
                             }
-                            const value = data[column][hourIndex] || 0;
+                            const value = data[column][labelIndex] || 0;
                             const base = value >= 0 ? positiveSum : negativeSum;
                             const startY = plot.valToPos(base, 'y', true);
                             const endY = plot.valToPos(base + value, 'y', true);
@@ -415,23 +450,24 @@ function loadHourlyChart() {
                     points: {show: false}
                 },
                 scales: {
-                    x: {time: false, range: [-0.5, hourIndices.length - 0.5]},
+                    x: {time: false, range: [-0.5, labelIndices.length - 0.5]},
                     y: {range: [minNegative * 1.05, maxPositive * 1.05]}
                 },
                 axes: [
                     {
                         ...UPLOT_AXIS,
-                        splits: () => hourIndices,
-                        rotate: -90,
+                        splits: () => labelIndices,
+                        rotate: mode === 'hourly' ? -90 : 0,
                         size: 30,
-                        values: (plot, ticks) => ticks.map(tick => data.hours[tick]?.slice(0, 2) ?? '')
+                        values: (plot, ticks) => ticks.map(tick =>
+                            mode === 'hourly' ? (data.labels[tick]?.slice(0, 2) ?? '') : formatLabel(tick))
                     },
                     labeledAxis('kWh')
                 ],
                 series: [
                     {
-                        label: t('series.hour'),
-                        value: (plot, value) => value == null ? '--' : data.hours[value]
+                        label: t(`series.${HOURLY_MODE_UNITS[mode]}`),
+                        value: (plot, value) => value == null ? '--' : formatLabel(value)
                     },
                     ...columnDefs.map(definition => ({
                         label: definition.name,
@@ -446,11 +482,37 @@ function loadHourlyChart() {
             };
 
             chartDiv.innerHTML = '';
-            const chart = new uPlot(opts, [hourIndices, ...data.columns.map(column => data[column])], chartDiv);
-            fitToContainer(chart, chartDiv);
+            chart = new uPlot(opts, [labelIndices, ...data.columns.map(column => data[column])], chartDiv);
+            resizeObserver = fitToContainer(chart, chartDiv);
+            chartDiv.appendChild(toolbar);
             loadedCharts.hourly = true;
         })
         .catch(error => console.error("Hourly fetch error:", error));
+
+    modeSelect.onchange = () => {
+        localStorage.setItem('hourlyMode', modeSelect.value);
+        load(modeSelect.value);
+    };
+
+    load(modeSelect.value);
+}
+
+/**
+ * Tooltip text of label `index`: the raw "HH:00" label for hourly (the x axis shortens it to "HH" itself),
+ * localized short month name for monthly, the year for yearly (with '*' appended if the year is only partially covered).
+ */
+function formatAverageLabel(mode, data, index) {
+    const label = data.labels[index];
+    if (label == null) {
+        return '';
+    }
+    if (mode === 'monthly') {
+        return new Date(2000, Number(label) - 1, 1).toLocaleString(UI_LANGUAGE, {month: 'short'});
+    }
+    if (mode === 'yearly' && data.partial?.[index]) {
+        return label + '*';
+    }
+    return label;
 }
 
 

@@ -53,8 +53,26 @@ def get_telemetry_data(days=1, last=None):
 
 
 # --- HOURLY DATA (processed, chart built client-side) ---
-def get_hourly_data():
-    """Returns processed hourly averages as column-oriented JSON."""
+HOURLY_MODES = ("hourly", "monthly", "yearly")
+GAP_TOLERANCE = pd.Timedelta(minutes=65)
+
+
+def get_hourly_data(mode="hourly"):
+    """
+    Energy per column (kWh) as column-oriented JSON: {"labels": [...], "columns": [...], <column>: [...]}.
+
+    Modes:
+    - hourly: average per hour of day ("HH:00"); counter steps across gaps > 65 min are discarded,
+      because they cannot be attributed to a single hour.
+    - monthly: average monthly total per calendar month ("01".."12") across all years;
+      months not fully covered by the data (first / current month) are excluded.
+    - yearly: total per year ("YYYY") plus "partial": [bool] for years not fully covered.
+    Gap steps are kept for monthly / yearly, since they are still real energy.
+    Unknown modes fall back to hourly. Consumption / charging columns are returned negative.
+    """
+    if mode not in HOURLY_MODES:
+        mode = "hourly"
+
     if not os.path.exists(DB_HOURLY):
         logger.warning(f"Hourly database not found: {DB_HOURLY}")
         return json.dumps({})
@@ -72,32 +90,50 @@ def get_hourly_data():
         return json.dumps({})
 
 
-    # 2. Zeitstempel parsen
+    # 2. Parse timestamps
     df["timestamp"] = pd.to_datetime(df["timestamp"])
     df = df.sort_values("timestamp").reset_index(drop=True)
 
     y_columns = [col for col in df.columns if col != "timestamp" and col != "total_power_output"]
 
-    # 3. Zählerwerte skalierten (Integer zu kWh)
+    # 3. Scale counter values (integer to kWh)
     df_diff = df[y_columns] / 10.0
 
-    # 4. Differenzen & Zeitabstände auf den CHRONOLOGISCHEN Daten berechnen
+    # 4. Compute differences & time gaps on the CHRONOLOGICALLY sorted data
     time_diff = df["timestamp"].diff()
     df_diff = df_diff.diff()
 
-    # 5. Offline-Zeiten (> 65 Min Lücke) verwerfen
-    mask_gap = time_diff > pd.Timedelta(minutes=65)
-    df_diff.loc[mask_gap, :] = pd.NA
+    # 5. Discard offline periods (gap > 65 min), hourly mode only
+    if mode == "hourly":
+        df_diff.loc[time_diff > GAP_TOLERANCE, :] = pd.NA
 
-    # Zeitstempel wieder zuweisen & ungültige Zeilen entfernen
+    # Reassign timestamps & drop invalid rows
     df_diff["timestamp"] = df["timestamp"]
     df_diff = df_diff.dropna().reset_index(drop=True)
 
-    # 6. JETZT erst nach Uhrzeit (00:00 - 23:00) gruppieren & Durchschnitt bilden
-    df_diff["hour"] = df_diff["timestamp"].dt.strftime('%H:00')
-    df_avg = df_diff.groupby("hour")[y_columns].mean().reset_index()
+    first_timestamp = df["timestamp"].iloc[0]
+    last_timestamp = df["timestamp"].iloc[-1]
 
-    # 7. Verbraucher / Laden ins Minus drehen
+    def fully_covered(period_index):
+        return ((period_index.start_time >= first_timestamp - GAP_TOLERANCE)
+                & (period_index.end_time <= last_timestamp + GAP_TOLERANCE))
+
+    partial = None
+    if mode == "monthly":
+        monthly_totals = df_diff.groupby(df_diff["timestamp"].dt.to_period("M"))[y_columns].sum()
+        monthly_totals = monthly_totals[fully_covered(monthly_totals.index)]
+        df_avg = monthly_totals.groupby(monthly_totals.index.month).mean()
+        labels = [f"{month:02d}" for month in df_avg.index]
+    elif mode == "yearly":
+        df_avg = df_diff.groupby(df_diff["timestamp"].dt.to_period("Y"))[y_columns].sum()
+        partial = (~fully_covered(df_avg.index)).tolist()
+        labels = [str(period.year) for period in df_avg.index]
+    else:
+        # 6. Only NOW group by hour of day (00:00 - 23:00) & average
+        df_avg = df_diff.groupby(df_diff["timestamp"].dt.strftime('%H:00'))[y_columns].mean()
+        labels = df_avg.index.tolist()
+
+    # 7. Flip consumption / charging to negative
     negative_columns = [
         "total_charging_capacity",
         "total_power_of_feeder_network",
@@ -112,7 +148,9 @@ def get_hourly_data():
     df_avg[y_columns] = df_avg[y_columns].round(2)
 
     # Return column-oriented data + column list for client-side chart building
-    result = {"hours": df_avg["hour"].tolist(), "columns": y_columns}
+    result = {"labels": labels, "columns": y_columns}
+    if partial is not None:
+        result["partial"] = partial
     for col in y_columns:
         result[col] = df_avg[col].tolist()
     return json.dumps(result)

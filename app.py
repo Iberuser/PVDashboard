@@ -113,7 +113,7 @@ def data_telemetry():
 
 @app.route('/api/data/hourly')
 def data_hourly():
-    raw = charts.get_hourly_data()
+    raw = charts.get_hourly_data(request.args.get('mode', 'hourly'))
     response = make_response(raw)
     response.headers['Content-Type'] = 'application/json'
     response.headers['Cache-Control'] = 'public, max-age=3600'
